@@ -49,6 +49,7 @@
       "public": "events",
       "cleanUrls": true,
       "ignore": [
+        "wrangler.jsonc",
         "**/.*",
         "**/node_modules/**"
       ],
