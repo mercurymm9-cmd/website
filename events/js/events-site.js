@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=4";
+import { db } from "./events-config.js?v=5";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js?v=4";
+} from "./events-defaults.js?v=5";
 
 const $ = (s) => document.querySelector(s);
 
@@ -71,6 +71,7 @@ async function loadPublicData() {
       const d = setSnap.data();
       S = { ...DEFAULT_EVENT_SETTINGS, ...d };
       if (!S.vercelApiUrl) S.vercelApiUrl = DEFAULT_EVENT_SETTINGS.vercelApiUrl;
+      if (!S.logo) S.logo = DEFAULT_EVENT_SETTINGS.logo;
     }
     if (!evSnap.empty) {
       events = evSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => e.active !== false);
@@ -124,6 +125,7 @@ function renderSite() {
   document.documentElement.style.setProperty("--p", S.color || "#5b10d6");
   document.title = `${S.brandName} — Events & Passes`;
 
+  const waDigits = (S.whatsapp || "").replace(/\D/g, "");
   const featured = events.find((e) => e.featured) || events[0];
   const spHtml = sponsors
     .map((sp) => {
@@ -270,12 +272,27 @@ function renderSite() {
     <footer>
       <div class="w" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <span>© ${new Date().getFullYear()} ${esc(S.brandName)} · Official Event Portal</span>
-        <div style="display:flex;gap:14px;align-items:center">
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+          ${
+            waDigits
+              ? `<a href="https://wa.me/${esc(waDigits)}" target="_blank" rel="noopener">💬 WhatsApp Support</a>`
+              : ""
+          }
           ${S.email ? `<a href="mailto:${esc(S.email)}">✉️ ${esc(S.email)}</a>` : ""}
           <a href="/admin" style="opacity:.7">Admin</a>
         </div>
       </div>
     </footer>
+
+    ${
+      waDigits
+        ? `<a class="wa-float" href="https://wa.me/${esc(
+            waDigits
+          )}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp" title="WhatsApp Enquiry">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 00-7.8 13.5L3 21l4.7-1.2A9 9 0 1012 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 9.2c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.6 1.5c.1.2 0 .4-.1.6l-.5.5a6.5 6.5 0 002.6 2.6l.5-.5c.2-.2.4-.2.6-.1l1.5.6c.3.1.4.3.4.5v.5c0 .3-.2.6-.6.8-.5.3-1.4.4-2.5 0a9.5 9.5 0 01-4.8-4.8c-.4-1.1-.3-2 0-2.5z" fill="currentColor"/></svg>
+          </a>`
+        : ""
+    }
   `;
 
   startCountdowns();

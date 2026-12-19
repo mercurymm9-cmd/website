@@ -15,8 +15,8 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=4";
-import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=4";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=5";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=5";
 
 const $ = (s) => document.querySelector(s);
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -136,6 +136,7 @@ async function loadAll() {
   if (setSnap.exists()) {
     S = { ...DEFAULT_EVENT_SETTINGS, ...setSnap.data() };
     if (!S.vercelApiUrl) S.vercelApiUrl = DEFAULT_EVENT_SETTINGS.vercelApiUrl;
+    if (!S.logo) S.logo = DEFAULT_EVENT_SETTINGS.logo;
   }
   events = evSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
   coupons = cpSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
