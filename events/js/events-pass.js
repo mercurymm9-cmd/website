@@ -1,6 +1,6 @@
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=3";
-import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js?v=3";
+import { db } from "./events-config.js?v=4";
+import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js?v=4";
 
 const $ = (s) => document.querySelector(s);
 
@@ -127,6 +127,7 @@ async function downloadPassPng(booking, settings, qrDataUrl) {
             <p><b>Phone:</b> ${esc(booking.customer?.phone)}</p>
             <p><b>Email:</b> ${esc(booking.customer?.email)}</p>
             <p><b>Venue:</b> ${esc(booking.eventVenue)}</p>
+            ${booking.slotLabel ? `<p><b>Slot / Day:</b> ${esc(booking.slotLabel)}</p>` : ""}
             <p><b>Passes:</b> ${(booking.items || []).map((i) => `${esc(i.name)} ×${i.qty}`).join(", ")}</p>
             <p><b>Paid:</b> ₹${Number(booking.breakdown?.total || 0).toFixed(2)} ${
       booking.couponCode ? `(Coupon: ${esc(booking.couponCode)})` : ""

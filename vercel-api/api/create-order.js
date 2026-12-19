@@ -8,13 +8,13 @@ export default async function handler(req, res) {
   try {
     const db = getDb();
     const rzp = getRazorpay();
-    const { eventId, items, couponCode, customer } = req.body || {};
+    const { eventId, slotId, items, couponCode, customer } = req.body || {};
 
     if (!customer?.name || !customer?.phone || !customer?.email) {
       return res.status(400).json({ error: "Customer name, phone, and email are required" });
     }
 
-    const calc = await calculateOrder(db, { eventId, items, couponCode });
+    const calc = await calculateOrder(db, { eventId, slotId, items, couponCode });
     const amountPaise = Math.max(100, Math.round(calc.breakdown.total * 100));
 
     const order = await rzp.orders.create({

@@ -16,6 +16,7 @@ export default async function handler(req, res) {
       razorpay_payment_id,
       razorpay_signature,
       eventId,
+      slotId,
       items,
       couponCode,
       customer
@@ -35,7 +36,7 @@ export default async function handler(req, res) {
     }
 
     const db = getDb();
-    const calc = await calculateOrder(db, { eventId, items, couponCode });
+    const calc = await calculateOrder(db, { eventId, slotId, items, couponCode });
     const passCode = `MMM-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
     const bookingRef = db.collection("event_bookings").doc();
 
@@ -45,6 +46,7 @@ export default async function handler(req, res) {
       if (!eventSnap.exists) throw new Error("Event not found");
       const eventData = eventSnap.data();
       const tiers = [...(eventData.tiers || [])];
+      const slots = [...(eventData.slots || [])];
 
       for (const line of calc.lineItems) {
         const idx = tiers.findIndex((t) => (t.id || t.name) === line.tierId);
@@ -53,7 +55,18 @@ export default async function handler(req, res) {
         if (line.qty > remaining) throw new Error(`Sold out for ${tiers[idx].name}`);
         tiers[idx] = { ...tiers[idx], sold: Number(tiers[idx].sold || 0) + line.qty };
       }
-      tx.update(eventRef, { tiers });
+
+      if (calc.selectedSlot) {
+        const sIdx = slots.findIndex(
+          (s) => (s.id || s.label) === (calc.selectedSlot.id || calc.selectedSlot.label)
+        );
+        if (sIdx >= 0) {
+          const sLeft = Number(slots[sIdx].capacity || 0) - Number(slots[sIdx].sold || 0);
+          if (calc.totalTickets > sLeft) throw new Error(`Slot sold out: ${slots[sIdx].label}`);
+          slots[sIdx] = { ...slots[sIdx], sold: Number(slots[sIdx].sold || 0) + calc.totalTickets };
+        }
+      }
+      tx.update(eventRef, { tiers, slots });
 
       if (calc.appliedCoupon?.code) {
         const cRef = db.collection("event_coupons").doc(calc.appliedCoupon.code);
@@ -68,8 +81,9 @@ export default async function handler(req, res) {
         passCode,
         eventId,
         eventTitle: eventData.title || "",
-        eventDate: eventData.date || "",
-        eventTime: eventData.time || "",
+        eventDate: calc.selectedSlot?.date || eventData.date || "",
+        eventTime: calc.selectedSlot?.time || eventData.time || "",
+        slotLabel: calc.selectedSlot?.label || "",
         eventVenue: eventData.venue || "",
         items: calc.lineItems,
         totalTickets: calc.totalTickets,

@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=3";
+import { db } from "./events-config.js?v=4";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js?v=3";
+} from "./events-defaults.js?v=4";
 
 const $ = (s) => document.querySelector(s);
 
@@ -23,12 +23,14 @@ let events = [...SAMPLE_EVENTS];
 let sponsors = [...SAMPLE_SPONSORS];
 
 let activeEvent = null;
+let selectedSlotId = "";
 let cart = {};
 let appliedCoupon = null;
 let couponMsg = "";
 let couponErr = "";
 let bookingErr = "";
 let paying = false;
+let cdTimer = null;
 
 function toast(msg) {
   const el = $("#toast");
@@ -40,7 +42,7 @@ function toast(msg) {
 }
 
 const EV_CACHE_KEY = "mmm_events_cache_v1";
-const EV_CACHE_TTL_MS = 15 * 1000; // 15 seconds cache so Admin updates appear fast while avoiding rapid F5 reads
+const EV_CACHE_TTL_MS = 15 * 1000;
 
 async function loadPublicData() {
   try {
@@ -65,7 +67,11 @@ async function loadPublicData() {
       getDocs(collection(db, "event_sponsors"))
     ]);
 
-    if (setSnap.exists()) S = { ...DEFAULT_EVENT_SETTINGS, ...setSnap.data() };
+    if (setSnap.exists()) {
+      const d = setSnap.data();
+      S = { ...DEFAULT_EVENT_SETTINGS, ...d };
+      if (!S.vercelApiUrl) S.vercelApiUrl = DEFAULT_EVENT_SETTINGS.vercelApiUrl;
+    }
     if (!evSnap.empty) {
       events = evSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => e.active !== false);
     }
@@ -79,6 +85,39 @@ async function loadPublicData() {
   } catch (err) {
     console.warn("Using default events data:", err);
   }
+}
+
+function renderCountdownMarkup(dateStr, time24 = "20:00") {
+  if (!dateStr) return "";
+  const iso = `${dateStr}T${time24 || "20:00"}:00`;
+  return `<div class="countdown-box" data-countdown="${esc(iso)}">
+    <div class="cd-cell"><b data-cd="d">--</b><span>Days</span></div>
+    <div class="cd-cell"><b data-cd="h">--</b><span>Hrs</span></div>
+    <div class="cd-cell"><b data-cd="m">--</b><span>Min</span></div>
+    <div class="cd-cell"><b data-cd="s">--</b><span>Sec</span></div>
+  </div>`;
+}
+
+function startCountdowns() {
+  if (cdTimer) clearInterval(cdTimer);
+  const update = () => {
+    const now = Date.now();
+    document.querySelectorAll("[data-countdown]").forEach((box) => {
+      const target = new Date(box.dataset.countdown).getTime();
+      if (!Number.isFinite(target)) return;
+      const diff = Math.max(0, target - now);
+      const d = Math.floor(diff / 86400000);
+      const h = Math.floor((diff % 86400000) / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      box.querySelector('[data-cd="d"]').textContent = String(d).padStart(2, "0");
+      box.querySelector('[data-cd="h"]').textContent = String(h).padStart(2, "0");
+      box.querySelector('[data-cd="m"]').textContent = String(m).padStart(2, "0");
+      box.querySelector('[data-cd="s"]').textContent = String(s).padStart(2, "0");
+    });
+  };
+  update();
+  cdTimer = setInterval(update, 1000);
 }
 
 function renderSite() {
@@ -117,7 +156,8 @@ function renderSite() {
           <span class="tag">${esc(S.heroBadge)}</span>
           <h1>${esc(S.heroTitle)}</h1>
           <p>${esc(S.heroSubtext)}</p>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
+          ${featured?.date ? renderCountdownMarkup(featured.date, featured.startTime) : ""}
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
             ${
               featured
                 ? `<button class="btn" data-book="${esc(featured.id)}">Book Passes Now →</button>`
@@ -164,26 +204,37 @@ function renderSite() {
             ? events
                 .map((ev) => {
                   const tiers = ev.tiers || [];
+                  const slots = ev.slots || [];
                   const minPrice = tiers.length
                     ? Math.min(...tiers.map((t) => Number(t.price || 0)))
                     : 0;
-                  const seatsLeft = tiers.reduce(
+                  const tierSeats = tiers.reduce(
                     (acc, t) => acc + Math.max(0, Number(t.capacity || 0) - Number(t.sold || 0)),
                     0
                   );
+                  const seatsLeft = slots.length
+                    ? Math.min(
+                        tierSeats,
+                        slots.reduce(
+                          (acc, sl) => acc + Math.max(0, Number(sl.capacity || 0) - Number(sl.sold || 0)),
+                          0
+                        )
+                      )
+                    : tierSeats;
+
                   return `<article class="ev-card">
                     <img class="ev-poster" src="${esc(resolveImg(ev.image))}" alt="${esc(ev.title)}" loading="lazy" />
                     <div class="ev-body">
-                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                        <span class="badge">${esc(ev.date || "TBA")}</span>
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                        <span class="badge">${esc(ev.category || ev.date || "Event")}</span>
                         <span class="badge ${seatsLeft > 0 ? "ok" : "danger"}">${
-                    seatsLeft > 0 ? `${seatsLeft} Passes Left` : "Sold Out"
+                    seatsLeft > 0 ? `🔥 ${seatsLeft} Passes Available` : "Sold Out"
                   }</span>
                       </div>
                       <h3 style="font-size:1.18rem">${esc(ev.title)}</h3>
                       ${ev.subtitle ? `<p style="color:#524b78;font-size:.9rem">${esc(ev.subtitle)}</p>` : ""}
                       <div class="ev-meta">
-                        <span>🕒 ${esc(ev.time || "")}</span>
+                        <span>📅 ${esc(ev.date || "TBA")} · 🕒 ${esc(ev.time || "")}</span>
                         <span>📍 ${esc(ev.venue || "")}${
                     /^https?:\/\//i.test(ev.mapLink || "")
                       ? ` · <a href="${esc(
@@ -191,7 +242,13 @@ function renderSite() {
                         )}" target="_blank" rel="noopener" style="color:var(--p);font-weight:700">Map ↗</a>`
                       : ""
                   }</span>
+                        ${
+                          slots.length
+                            ? `<span>🗓️ ${slots.length} Day / Time Slot(s) Available</span>`
+                            : ""
+                        }
                       </div>
+                      ${renderCountdownMarkup(ev.date, ev.startTime)}
                       <div class="ev-foot">
                         <div>
                           <small style="color:#524b78;display:block">Starting from</small>
@@ -220,6 +277,8 @@ function renderSite() {
       </div>
     </footer>
   `;
+
+  startCountdowns();
 }
 
 function renderBookingModal() {
@@ -227,12 +286,15 @@ function renderBookingModal() {
   if (!activeEvent) return modal.close();
 
   const tiers = activeEvent.tiers || [];
+  const slots = activeEvent.slots || [];
   const calc = computeBreakdown({ tiers, cart, coupon: appliedCoupon, settings: S });
 
   modal.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px">
       <div>
-        <span class="tag" style="margin-bottom:4px">${esc(activeEvent.date)} · ${esc(activeEvent.time)}</span>
+        <span class="tag" style="margin-bottom:4px">${esc(activeEvent.category || activeEvent.date)} · ${esc(
+    activeEvent.time
+  )}</span>
         <h2 style="font-size:1.28rem">${esc(activeEvent.title)}</h2>
         <small style="color:#524b78">📍 ${esc(activeEvent.venue)} ${
     /^https?:\/\//i.test(activeEvent.mapLink || "")
@@ -245,7 +307,36 @@ function renderBookingModal() {
       <button class="btn alt sm" type="button" data-act="close-modal">✕</button>
     </div>
 
-    <h3 style="font-size:.95rem;margin-bottom:8px">1. Select Passes</h3>
+    ${
+      activeEvent.description
+        ? `<p style="font-size:.88rem;color:#4b4470;margin-bottom:12px;white-space:pre-line">${esc(
+            activeEvent.description
+          )}</p>`
+        : ""
+    }
+
+    ${
+      slots.length
+        ? `<h3 style="font-size:.95rem;margin-bottom:8px">1. Choose Day / Time Slot</h3>
+           <div class="slot-grid">
+             ${slots
+               .map((sl) => {
+                 const sid = sl.id || sl.label;
+                 const left = Math.max(0, Number(sl.capacity || 0) - Number(sl.sold || 0));
+                 const isSel = selectedSlotId === sid;
+                 return `<button type="button" class="slot-pill ${isSel ? "active" : ""}" data-pick-slot="${esc(
+                   sid
+                 )}" ${left <= 0 ? "disabled" : ""}>
+                   <div>${esc(sl.label)}</div>
+                   <small style="font-weight:600;opacity:.85">${left > 0 ? `${left} passes left` : "Sold Out"}</small>
+                 </button>`;
+               })
+               .join("")}
+           </div>`
+        : ""
+    }
+
+    <h3 style="font-size:.95rem;margin-bottom:8px">${slots.length ? "2." : "1."} Select Passes</h3>
     ${tiers
       .map((t) => {
         const id = t.id || t.name;
@@ -254,7 +345,7 @@ function renderBookingModal() {
         return `<div class="tier-row">
           <div>
             <b>${esc(t.name)}</b>
-            <div style="font-size:.82rem;color:#524b78">₹${Number(t.price || 0)} · ${left} left</div>
+            <div style="font-size:.82rem;color:#524b78">₹${Number(t.price || 0)} · ${left} available</div>
           </div>
           <div class="qty-box">
             <button type="button" class="qty-btn" data-qty="${esc(id)}:-1" ${q <= 0 ? "disabled" : ""}>−</button>
@@ -275,7 +366,9 @@ function renderBookingModal() {
     ${couponErr ? `<div class="msg-err">${esc(couponErr)}</div>` : ""}
 
     <div class="summary-box">
-      <div class="summary-line"><span>Tickets Subtotal (${calc.totalTickets})</span><b>₹${calc.subtotal.toFixed(2)}</b></div>
+      <div class="summary-line"><span>Tickets Subtotal (${calc.totalTickets})</span><b>₹${calc.subtotal.toFixed(
+    2
+  )}</b></div>
       ${
         calc.discount > 0
           ? `<div class="summary-line" style="color:var(--ok)"><span>Coupon (${esc(
@@ -293,7 +386,7 @@ function renderBookingModal() {
     </div>
 
     <form id="checkout-form">
-      <h3 style="font-size:.95rem;margin-bottom:8px">2. Attendee Details (Required for QR Pass)</h3>
+      <h3 style="font-size:.95rem;margin-bottom:8px">${slots.length ? "3." : "2."} Attendee Details (Required for QR Pass)</h3>
       <label>Full Name<input name="name" required placeholder="Enter your full name" /></label>
       <label>WhatsApp / Phone Number<input name="phone" type="tel" required placeholder="+91 98765 43210" /></label>
       <label>Email Address<input name="email" type="email" required placeholder="you@example.com" /></label>
@@ -358,7 +451,7 @@ async function applyCoupon(codeRaw) {
 }
 
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-book],[data-qty],[data-act]");
+  const b = e.target.closest("[data-book],[data-qty],[data-act],[data-pick-slot]");
   if (!b) return;
   const d = b.dataset;
 
@@ -369,11 +462,24 @@ document.addEventListener("click", (e) => {
     couponMsg = "";
     couponErr = "";
     bookingErr = "";
+    selectedSlotId = "";
+    if (activeEvent?.slots?.length) {
+      const firstOpen = activeEvent.slots.find(
+        (sl) => Number(sl.capacity || 0) - Number(sl.sold || 0) > 0
+      );
+      selectedSlotId = firstOpen ? firstOpen.id || firstOpen.label : "";
+    }
     if (activeEvent?.tiers?.length) {
       const firstId = activeEvent.tiers[0].id || activeEvent.tiers[0].name;
       const left = Number(activeEvent.tiers[0].capacity || 0) - Number(activeEvent.tiers[0].sold || 0);
       if (left > 0) cart[firstId] = 1;
     }
+    renderBookingModal();
+    return;
+  }
+
+  if (d.pickSlot) {
+    selectedSlotId = d.pickSlot;
     renderBookingModal();
     return;
   }
@@ -419,7 +525,9 @@ document.addEventListener("submit", async (e) => {
     email: fd.get("email")?.toString().trim()
   };
 
-  const apiBase = (S.vercelApiUrl || "").trim().replace(/\/+$/, "");
+  const apiBase = (S.vercelApiUrl || DEFAULT_EVENT_SETTINGS.vercelApiUrl || "")
+    .trim()
+    .replace(/\/+$/, "");
   if (!apiBase) {
     bookingErr = "Payment gateway backend (Vercel API URL) is not configured yet in Admin -> Settings.";
     return renderBookingModal();
@@ -439,6 +547,7 @@ document.addEventListener("submit", async (e) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         eventId: activeEvent.id,
+        slotId: selectedSlotId,
         items,
         couponCode: appliedCoupon?.code || "",
         customer
@@ -464,6 +573,7 @@ document.addEventListener("submit", async (e) => {
           body: JSON.stringify({
             ...rzpResp,
             eventId: activeEvent.id,
+            slotId: selectedSlotId,
             items,
             couponCode: appliedCoupon?.code || "",
             customer
@@ -476,6 +586,9 @@ document.addEventListener("submit", async (e) => {
           renderBookingModal();
           return;
         }
+        try {
+          localStorage.removeItem(EV_CACHE_KEY);
+        } catch {}
         location.href = `/pass?id=${encodeURIComponent(verData.bookingId)}`;
       },
       modal: {

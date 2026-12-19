@@ -21,14 +21,21 @@ export const SAMPLE_EVENTS = [
   {
     id: "ny-bash-2027",
     title: "Mercury New Year Eve Bash 2027",
+    category: "New Year Party",
     subtitle: "Live DJ, Neon Countdown, Food & Unlimited Entertainment",
+    description: "Celebrate New Year 2027 with live DJ sets, laser light show, unlimited starters, photo booth, and midnight fireworks.",
     date: "2026-12-31",
+    startTime: "20:00",
     time: "8:00 PM Onwards",
     venue: "Grand Arena Convention, Siddipet",
     mapLink: "https://www.google.com/maps/search/?api=1&query=Siddipet,+Telangana",
     image: "assets/event-default.jpg",
     active: true,
     featured: true,
+    slots: [
+      { id: "dec31-eve", label: "Dec 31 · 8:00 PM - 1:00 AM", date: "2026-12-31", time: "8:00 PM - 1:00 AM", capacity: 300, sold: 0 },
+      { id: "jan1-eve", label: "Jan 1 · 6:00 PM - 11:00 PM", date: "2027-01-01", time: "6:00 PM - 11:00 PM", capacity: 200, sold: 0 }
+    ],
     tiers: [
       { id: "early-bird", name: "Early Bird Pass", price: 499, capacity: 150, sold: 0 },
       { id: "stag", name: "Stag Entry", price: 799, capacity: 200, sold: 0 },

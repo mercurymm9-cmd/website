@@ -15,8 +15,8 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=3";
-import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=3";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=4";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=4";
 
 const $ = (s) => document.querySelector(s);
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -35,6 +35,7 @@ let editSponsor = null;
 let searchBooking = "";
 let filterEventId = "ALL";
 let scanResult = null;
+let eventFormErr = "";
 let qrScanner = null;
 let loginErr = "";
 let busy = false;
@@ -132,7 +133,10 @@ async function loadAll() {
     )
   ]);
 
-  if (setSnap.exists()) S = { ...DEFAULT_EVENT_SETTINGS, ...setSnap.data() };
+  if (setSnap.exists()) {
+    S = { ...DEFAULT_EVENT_SETTINGS, ...setSnap.data() };
+    if (!S.vercelApiUrl) S.vercelApiUrl = DEFAULT_EVENT_SETTINGS.vercelApiUrl;
+  }
   events = evSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
   coupons = cpSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
   sponsors = spSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -226,14 +230,18 @@ function renderEventsTab() {
   const ev = editEvent || {
     id: "",
     title: "",
+    category: "New Year Party",
     subtitle: "",
+    description: "",
     date: "2026-12-31",
+    startTime: "20:00",
     time: "8:00 PM Onwards",
     venue: "",
     mapLink: "",
     image: "assets/event-default.jpg",
     active: true,
     featured: false,
+    slots: [],
     tiers: [{ id: "general", name: "General Entry", price: 499, capacity: 100, sold: 0 }]
   };
 
@@ -250,11 +258,18 @@ function renderEventsTab() {
       <input type="hidden" name="id" value="${esc(ev.id)}" />
       <div class="form-grid">
         <label>Event Title<input name="title" required value="${esc(ev.title)}" placeholder="New Year Eve Bash 2027" /></label>
-        <label>Subtitle / Lineup<input name="subtitle" value="${esc(ev.subtitle)}" placeholder="Live DJ, Countdown & Dinner" /></label>
-        <label>Date<input type="date" name="date" required value="${esc(ev.date)}" /></label>
-        <label>Time<input name="time" required value="${esc(ev.time)}" placeholder="8:00 PM Onwards" /></label>
+        <label>Category / Tag<input name="category" value="${esc(ev.category || "")}" placeholder="New Year Party / Concert" /></label>
+        <label class="full">Subtitle / Highlights<input name="subtitle" value="${esc(ev.subtitle)}" placeholder="Live DJ, Countdown & Dinner" /></label>
+        <label class="full">Full Description & Inclusions<textarea name="description" rows="3" placeholder="What is included in this event (entry, food, age limit, rules)...">${esc(
+          ev.description || ""
+        )}</textarea></label>
+        <label>Event Date (For Countdown)<input type="date" name="date" required value="${esc(ev.date)}" /></label>
+        <label>Start Time (24h, For Countdown)<input type="time" name="startTime" value="${esc(
+          ev.startTime || "20:00"
+        )}" /></label>
+        <label>Display Time Text<input name="time" required value="${esc(ev.time)}" placeholder="8:00 PM Onwards" /></label>
         <label>Venue<input name="venue" required value="${esc(ev.venue)}" placeholder="Grand Arena, Siddipet" /></label>
-        <label>Google Maps Link<input name="mapLink" value="${esc(ev.mapLink)}" placeholder="https://maps.google.com/..." /></label>
+        <label class="full">Google Maps Link<input name="mapLink" value="${esc(ev.mapLink)}" placeholder="https://maps.google.com/..." /></label>
         ${imgField("image", ev.image, "Event Poster (URL or Upload)")}
         <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="active" ${
           ev.active !== false ? "checked" : ""
@@ -264,7 +279,24 @@ function renderEventsTab() {
         } style="width:auto" /> Featured in Hero</label>
       </div>
 
-      <h3 style="margin:16px 0 8px">Ticket Tiers</h3>
+      <h3 style="margin:16px 0 6px">Day & Time Slots (Optional — for multi-day or multi-slot events)</h3>
+      <div id="slots-box">
+        ${(ev.slots || [])
+          .map(
+            (sl, idx) => `<div class="row-item slot-edit-row" data-slot-idx="${idx}" style="background:#faf8ff;padding:10px;border-radius:10px;margin-bottom:8px">
+              <input placeholder="Slot Label (e.g. Dec 31 · Evening)" class="s-label" value="${esc(sl.label)}" style="flex:2;min-width:160px" required />
+              <input type="date" class="s-date" value="${esc(sl.date || ev.date)}" style="flex:1;min-width:120px" />
+              <input placeholder="Time (8 PM - 1 AM)" class="s-time" value="${esc(sl.time || "")}" style="flex:1;min-width:110px" />
+              <input type="number" min="1" placeholder="Capacity" class="s-cap" value="${esc(sl.capacity || 100)}" style="flex:1;min-width:85px" required />
+              <input type="number" min="0" placeholder="Sold" class="s-sold" value="${esc(sl.sold || 0)}" style="flex:1;min-width:75px" />
+              <button type="button" class="btn sm danger" data-rm-slot="${idx}">✕</button>
+            </div>`
+          )
+          .join("")}
+      </div>
+      <button type="button" class="btn alt sm" data-act="add-slot" style="margin-bottom:10px">+ Add Day / Time Slot</button>
+
+      <h3 style="margin:12px 0 8px">Ticket Tiers</h3>
       <div id="tiers-box">
         ${(ev.tiers || [])
           .map(
@@ -278,6 +310,7 @@ function renderEventsTab() {
           )
           .join("")}
       </div>
+      ${eventFormErr ? `<div class="msg-err">${esc(eventFormErr)}</div>` : ""}
       <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap">
         <button type="button" class="btn alt sm" data-act="add-tier">+ Add Ticket Tier</button>
         <button type="submit" class="btn">${ev.id ? "Save Event" : "Create Event"}</button>
@@ -573,7 +606,7 @@ function renderSettingsTab() {
         </label>
         <label>Razorpay Key ID<input name="razorpayKeyId" value="${esc(S.razorpayKeyId)}" placeholder="rzp_live_..." /></label>
         <label class="full">Vercel Backend API URL<input name="vercelApiUrl" value="${esc(
-          S.vercelApiUrl
+          S.vercelApiUrl || DEFAULT_EVENT_SETTINGS.vercelApiUrl
         )}" placeholder="https://website-vercel-api.vercel.app" /></label>
         <label>Support WhatsApp<input name="whatsapp" value="${esc(S.whatsapp)}" /></label>
         <label>Support Email<input name="email" value="${esc(S.email)}" /></label>
@@ -724,6 +757,26 @@ document.addEventListener("click", async (e) => {
       toast("Sample New Year Event created!");
       return renderAdmin();
     }
+    if (d.act === "add-slot") {
+      const box = $("#slots-box");
+      const idx = box.children.length;
+      box.insertAdjacentHTML(
+        "beforeend",
+        `<div class="row-item slot-edit-row" data-slot-idx="${idx}" style="background:#faf8ff;padding:10px;border-radius:10px;margin-bottom:8px">
+          <input placeholder="Slot Label (e.g. Dec 31 · Evening)" class="s-label" style="flex:2;min-width:160px" required />
+          <input type="date" class="s-date" style="flex:1;min-width:120px" />
+          <input placeholder="Time (8 PM - 1 AM)" class="s-time" style="flex:1;min-width:110px" />
+          <input type="number" min="1" placeholder="Capacity" class="s-cap" value="100" style="flex:1;min-width:85px" required />
+          <input type="number" min="0" placeholder="Sold" class="s-sold" value="0" style="flex:1;min-width:75px" />
+          <button type="button" class="btn sm danger" data-rm-slot="${idx}">✕</button>
+        </div>`
+      );
+      return;
+    }
+    if (d.rmSlot !== undefined) {
+      b.closest(".slot-edit-row")?.remove();
+      return;
+    }
     if (d.act === "add-tier") {
       const box = $("#tiers-box");
       const idx = box.children.length;
@@ -872,6 +925,27 @@ document.addEventListener("submit", async (e) => {
     }
 
     if (f.id === "event-form") {
+      eventFormErr = "";
+      const submitBtn = f.querySelector('button[type="submit"]');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Saving...";
+      }
+
+      const slots = [...f.querySelectorAll(".slot-edit-row")]
+        .map((row, idx) => {
+          const label = row.querySelector(".s-label").value.trim();
+          return {
+            id: label.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `slot-${idx}`,
+            label,
+            date: row.querySelector(".s-date").value || fd.get("date").toString(),
+            time: row.querySelector(".s-time").value.trim(),
+            capacity: Number(row.querySelector(".s-cap").value || 0),
+            sold: Number(row.querySelector(".s-sold").value || 0)
+          };
+        })
+        .filter((s) => s.label);
+
       const tiers = [...f.querySelectorAll(".tier-edit-row")]
         .map((row, idx) => {
           const name = row.querySelector(".t-name").value.trim();
@@ -886,21 +960,25 @@ document.addEventListener("submit", async (e) => {
         .filter((t) => t.name);
 
       if (!tiers.length) {
-        toast("Add at least 1 ticket tier");
-        return;
+        eventFormErr = "Add at least 1 ticket tier.";
+        return renderAdmin();
       }
 
       const id = fd.get("id").toString().trim() || `ev-${Date.now()}`;
       const payload = {
         title: fd.get("title").toString().trim(),
+        category: fd.get("category").toString().trim(),
         subtitle: fd.get("subtitle").toString().trim(),
+        description: fd.get("description").toString().trim(),
         date: fd.get("date").toString(),
+        startTime: fd.get("startTime").toString() || "20:00",
         time: fd.get("time").toString().trim(),
         venue: fd.get("venue").toString().trim(),
         mapLink: fd.get("mapLink").toString().trim(),
         image: fd.get("image").toString().trim(),
         active: f.querySelector('[name="active"]').checked,
         featured: f.querySelector('[name="featured"]').checked,
+        slots,
         tiers
       };
       await setDoc(doc(db, "event_items", id), payload);
@@ -977,6 +1055,10 @@ document.addEventListener("submit", async (e) => {
       await verifyAndCheckIn(fd.get("code").toString());
     }
   } catch (err) {
+    if (f.id === "event-form") {
+      eventFormErr = err.message || "Could not save event";
+      renderAdmin();
+    }
     toast("Save error: " + (err.message || err));
   }
 });

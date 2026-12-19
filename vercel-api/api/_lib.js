@@ -25,7 +25,7 @@ export function setCors(res) {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 }
 
-export async function calculateOrder(db, { eventId, items, couponCode }) {
+export async function calculateOrder(db, { eventId, slotId, items, couponCode }) {
   if (!eventId || !Array.isArray(items) || !items.length) {
     throw new Error("Select at least one ticket");
   }
@@ -45,6 +45,12 @@ export async function calculateOrder(db, { eventId, items, couponCode }) {
   const gstMode = settings.gstMode === "total" ? "total" : "fee";
 
   const tiers = Array.isArray(event.tiers) ? event.tiers : [];
+  const slots = Array.isArray(event.slots) ? event.slots : [];
+  let selectedSlot = null;
+  if (slots.length) {
+    selectedSlot = slots.find((s) => (s.id || s.label) === slotId) || slots[0];
+  }
+
   let subtotal = 0;
   let totalTickets = 0;
   const lineItems = [];
@@ -65,6 +71,13 @@ export async function calculateOrder(db, { eventId, items, couponCode }) {
   }
 
   if (!lineItems.length) throw new Error("Select at least one ticket");
+
+  if (selectedSlot) {
+    const slotLeft = Math.max(0, Number(selectedSlot.capacity || 0) - Number(selectedSlot.sold || 0));
+    if (totalTickets > slotLeft) {
+      throw new Error(`Only ${slotLeft} pass(es) left for slot: ${selectedSlot.label}`);
+    }
+  }
 
   let discount = 0;
   let appliedCoupon = null;
@@ -99,6 +112,7 @@ export async function calculateOrder(db, { eventId, items, couponCode }) {
 
   return {
     event,
+    selectedSlot,
     lineItems,
     totalTickets,
     appliedCoupon,
