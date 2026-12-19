@@ -10,7 +10,7 @@ export const DEFAULT_EVENT_SETTINGS = {
   gstPct: 18,
   gstMode: "fee", // "fee" = GST on Razorpay/platform fee only | "total" = GST on ticket + fee
   razorpayKeyId: "",
-  vercelApiUrl: "",
+  vercelApiUrl: "https://website-vercel-api.vercel.app",
   whatsapp: "919490957769",
   email: "mercurymarketingmedia9@gmail.com",
   cloudinaryCloudName: "wvhajo3x",

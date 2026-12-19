@@ -15,10 +15,11 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js";
-import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=3";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=3";
 
 const $ = (s) => document.querySelector(s);
+const EV_CACHE_KEY = "mmm_events_cache_v1";
 
 let user = null;
 let tab = "dashboard";
@@ -44,14 +45,47 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+  toast._t = setTimeout(() => el.classList.remove("show"), 3400);
 }
 
-async function uploadToCloudinary(file) {
+function clearPublicCache() {
+  try {
+    localStorage.removeItem(EV_CACHE_KEY);
+  } catch {}
+}
+
+async function optimizeImageForUpload(file, fieldName) {
+  if (!file.type.startsWith("image/") || /svg|gif/i.test(file.type)) {
+    return { file, name: file.name };
+  }
+  const maxDim = /logo/i.test(fieldName) ? 512 : 1600;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close?.();
+    const blob = await new Promise((r) => canvas.toBlob((b) => r(b), "image/webp", 0.84));
+    if (blob && blob.size < file.size) {
+      return { file: blob, name: `${file.name.replace(/\.[^/.]+$/, "")}.webp` };
+    }
+  } catch {}
+  return { file, name: file.name };
+}
+
+async function uploadToCloudinary(file, fieldName = "image") {
   const cloudName = (S.cloudinaryCloudName || "").trim() || CLOUDINARY_DEFAULT.cloudName;
   const uploadPreset = (S.cloudinaryUploadPreset || "").trim() || CLOUDINARY_DEFAULT.uploadPreset;
+  const optimized = await optimizeImageForUpload(file, fieldName);
   const fd = new FormData();
-  fd.append("file", file);
+  fd.append("file", optimized.file, optimized.name);
   fd.append("upload_preset", uploadPreset);
   fd.append("folder", "mercury-events");
 
@@ -62,6 +96,29 @@ async function uploadToCloudinary(file) {
   const data = await res.json();
   if (!res.ok || !data.secure_url) throw new Error(data.error?.message || "Upload failed");
   return data.secure_url;
+}
+
+function imgField(name, val, labelText) {
+  const preview = val ? resolveImg(val, { thumb: true }) : "";
+  return `<div class="full">
+    <label>${esc(labelText)}</label>
+    <div class="img-field">
+      <div class="img-preview">
+        ${preview ? `<img src="${esc(preview)}" alt="Preview">` : '<span style="color:#524b78;font-size:.82rem">No image</span>'}
+        <div style="flex:1;min-width:200px">
+          <span style="display:block;font-size:.75rem;color:#524b78;margin-bottom:2px">Option 1: Paste Image URL</span>
+          <input type="text" name="${esc(name)}" data-img-url="${esc(name)}" value="${esc(
+    val || ""
+  )}" placeholder="https://... or assets/..." style="margin:0" />
+        </div>
+      </div>
+      <div class="upload-row">
+        <span style="font-size:.75rem;color:#524b78">Option 2: Upload file</span>
+        <input type="file" accept="image/*" data-upload-for="${esc(name)}" />
+        <button type="button" class="btn sm danger" data-clear-img="${esc(name)}">Remove</button>
+      </div>
+    </div>
+  </div>`;
 }
 
 async function loadAll() {
@@ -159,7 +216,7 @@ function renderDashboard() {
                 </div>`
               )
               .join("")
-          : `<p style="color:#524b78">No influencer coupons created yet. Go to <b>Coupons</b> tab to add.</p>`
+          : `<p style="color:#524b78">No influencer coupons created yet. Go to <b>Influencer Coupons</b> tab to add.</p>`
       }
     </div>
   `;
@@ -182,7 +239,14 @@ function renderEventsTab() {
 
   return `
     <form id="event-form" class="card">
-      <h2 style="margin-bottom:12px">${ev.id ? "Edit Event" : "Create New Event"}</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+        <h2>${ev.id ? "Edit Event" : "Create New Event"}</h2>
+        ${
+          !events.length
+            ? `<button type="button" class="btn alt sm" data-act="seed-event">Load Sample New Year Event</button>`
+            : ""
+        }
+      </div>
       <input type="hidden" name="id" value="${esc(ev.id)}" />
       <div class="form-grid">
         <label>Event Title<input name="title" required value="${esc(ev.title)}" placeholder="New Year Eve Bash 2027" /></label>
@@ -191,12 +255,7 @@ function renderEventsTab() {
         <label>Time<input name="time" required value="${esc(ev.time)}" placeholder="8:00 PM Onwards" /></label>
         <label>Venue<input name="venue" required value="${esc(ev.venue)}" placeholder="Grand Arena, Siddipet" /></label>
         <label>Google Maps Link<input name="mapLink" value="${esc(ev.mapLink)}" placeholder="https://maps.google.com/..." /></label>
-        <div class="full">
-          <label>Event Poster URL (or Upload to Cloudinary)
-            <input type="text" name="image" id="ev-img-url" value="${esc(ev.image)}" placeholder="https://..." />
-          </label>
-          <input type="file" accept="image/*" data-upload-target="#ev-img-url" />
-        </div>
+        ${imgField("image", ev.image, "Event Poster (URL or Upload)")}
         <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="active" ${
           ev.active !== false ? "checked" : ""
         } style="width:auto" /> Event Active (Visible for booking)</label>
@@ -211,9 +270,9 @@ function renderEventsTab() {
           .map(
             (t, idx) => `<div class="row-item tier-edit-row" data-tier-idx="${idx}" style="background:#faf8ff;padding:10px;border-radius:10px;margin-bottom:8px">
               <input placeholder="Tier Name (e.g. VIP)" class="t-name" value="${esc(t.name)}" style="flex:2;min-width:140px" required />
-              <input type="number" placeholder="Price ₹" class="t-price" value="${esc(t.price)}" style="flex:1;min-width:90px" required />
-              <input type="number" placeholder="Capacity" class="t-cap" value="${esc(t.capacity)}" style="flex:1;min-width:90px" required />
-              <input type="number" placeholder="Sold" class="t-sold" value="${esc(t.sold || 0)}" style="flex:1;min-width:80px" />
+              <input type="number" min="0" placeholder="Price ₹" class="t-price" value="${esc(t.price)}" style="flex:1;min-width:90px" required />
+              <input type="number" min="1" placeholder="Capacity" class="t-cap" value="${esc(t.capacity)}" style="flex:1;min-width:90px" required />
+              <input type="number" min="0" placeholder="Sold" class="t-sold" value="${esc(t.sold || 0)}" style="flex:1;min-width:80px" />
               <button type="button" class="btn sm danger" data-rm-tier="${idx}">✕</button>
             </div>`
           )
@@ -228,24 +287,35 @@ function renderEventsTab() {
 
     <div class="card">
       <h2 style="margin-bottom:10px">All Events (${events.length})</h2>
-      ${events
-        .map(
-          (e) => `<div class="row-item">
-            <div>
-              <b>${esc(e.title)}</b> <span class="badge ${e.active !== false ? "ok" : "danger"}">${
-            e.active !== false ? "Active" : "Hidden"
-          }</span>
-              <div style="font-size:.82rem;color:#524b78">${esc(e.date)} · ${esc(e.venue)} · ${
-            (e.tiers || []).length
-          } tier(s)</div>
-            </div>
-            <div style="display:flex;gap:6px">
-              <button class="btn sm" data-edit-ev="${esc(e.id)}">Edit</button>
-              <button class="btn sm danger" data-del-ev="${esc(e.id)}">Delete</button>
-            </div>
-          </div>`
-        )
-        .join("")}
+      ${
+        events.length
+          ? events
+              .map(
+                (e) => `<div class="row-item">
+                  <div style="display:flex;align-items:center;gap:12px">
+                    ${
+                      e.image
+                        ? `<img src="${esc(resolveImg(e.image, { thumb: true }))}" style="width:54px;height:54px;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:#fff" />`
+                        : ""
+                    }
+                    <div>
+                      <b>${esc(e.title)}</b> <span class="badge ${e.active !== false ? "ok" : "danger"}">${
+                  e.active !== false ? "Active" : "Hidden"
+                }</span>
+                      <div style="font-size:.82rem;color:#524b78">${esc(e.date)} · ${esc(e.venue)} · ${
+                  (e.tiers || []).length
+                } tier(s)</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px">
+                    <button class="btn sm" data-edit-ev="${esc(e.id)}">Edit</button>
+                    <button class="btn sm danger" data-del-ev="${esc(e.id)}">Delete</button>
+                  </div>
+                </div>`
+              )
+              .join("")
+          : `<p style="color:#524b78">No events saved in Firestore yet. Create one above!</p>`
+      }
     </div>
   `;
 }
@@ -292,11 +362,11 @@ function renderCouponsTab() {
             <option value="flat" ${c.discountType === "flat" ? "selected" : ""}>Flat Amount (₹)</option>
           </select>
         </label>
-        <label>Discount Value<input type="number" name="discountValue" required value="${esc(c.discountValue)}" /></label>
-        <label>Influencer Commission (%)<input type="number" step="0.5" name="commissionPct" value="${esc(
+        <label>Discount Value<input type="number" min="0" name="discountValue" required value="${esc(c.discountValue)}" /></label>
+        <label>Influencer Commission (%)<input type="number" min="0" step="0.5" name="commissionPct" value="${esc(
           c.commissionPct || 0
         )}" /></label>
-        <label>Max Uses<input type="number" name="maxUses" value="${esc(c.maxUses || 100)}" /></label>
+        <label>Max Uses<input type="number" min="1" name="maxUses" value="${esc(c.maxUses || 100)}" /></label>
         <label>Expiry Date (Optional)<input type="date" name="expiryDate" value="${esc(c.expiryDate || "")}" /></label>
         <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="active" ${
           c.active !== false ? "checked" : ""
@@ -310,28 +380,32 @@ function renderCouponsTab() {
 
     <div class="card">
       <h2 style="margin-bottom:10px">All Influencer Coupons (${coupons.length})</h2>
-      ${coupons
-        .map((cp) => {
-          const matched = bookings.filter((b) => b.status === "paid" && b.couponCode === cp.id);
-          const scanned = matched.filter((b) => b.checkedIn).length;
-          return `<div class="row-item">
-            <div>
-              <b>${esc(cp.id)}</b> · ${esc(cp.influencerName)} (${
-            cp.discountType === "flat" ? `₹${cp.discountValue} OFF` : `${cp.discountValue}% OFF`
-          })
-              <div style="font-size:.82rem;color:#524b78">
-                Bookings: <b>${matched.length}</b> · Scanned Attended: <b>${scanned}</b> · Commission: <b>${
-            cp.commissionPct || 0
-          }%</b>
-              </div>
-            </div>
-            <div style="display:flex;gap:6px">
-              <button class="btn sm" data-edit-cp="${esc(cp.id)}">Edit</button>
-              <button class="btn sm danger" data-del-cp="${esc(cp.id)}">Delete</button>
-            </div>
-          </div>`;
-        })
-        .join("")}
+      ${
+        coupons.length
+          ? coupons
+              .map((cp) => {
+                const matched = bookings.filter((b) => b.status === "paid" && b.couponCode === cp.id);
+                const scanned = matched.filter((b) => b.checkedIn).length;
+                return `<div class="row-item">
+                  <div>
+                    <b>${esc(cp.id)}</b> · ${esc(cp.influencerName)} (${
+                  cp.discountType === "flat" ? `₹${cp.discountValue} OFF` : `${cp.discountValue}% OFF`
+                })
+                    <div style="font-size:.82rem;color:#524b78">
+                      Bookings: <b>${matched.length}</b> · Scanned Attended: <b>${scanned}</b> · Commission: <b>${
+                  cp.commissionPct || 0
+                }%</b>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px">
+                    <button class="btn sm" data-edit-cp="${esc(cp.id)}">Edit</button>
+                    <button class="btn sm danger" data-del-cp="${esc(cp.id)}">Delete</button>
+                  </div>
+                </div>`;
+              })
+              .join("")
+          : `<p style="color:#524b78">No coupons yet. Create one above.</p>`
+      }
     </div>
   `;
 }
@@ -345,12 +419,7 @@ function renderSponsorsTab() {
       <div class="form-grid">
         <label>Sponsor Name<input name="name" required value="${esc(sp.name)}" placeholder="Brand Name" /></label>
         <label>Website Link (Optional)<input name="link" value="${esc(sp.link)}" placeholder="https://..." /></label>
-        <div class="full">
-          <label>Sponsor Logo URL (or Upload)<input type="text" name="logo" id="sp-logo-url" value="${esc(
-            sp.logo
-          )}" placeholder="https://..." /></label>
-          <input type="file" accept="image/*" data-upload-target="#sp-logo-url" />
-        </div>
+        ${imgField("logo", sp.logo, "Sponsor Logo (URL or Upload)")}
       </div>
       <div style="display:flex;gap:10px;margin-top:10px">
         <button class="btn" type="submit">${sp.id ? "Save Sponsor" : "Add Sponsor"}</button>
@@ -360,20 +429,28 @@ function renderSponsorsTab() {
 
     <div class="card">
       <h2 style="margin-bottom:10px">All Sponsors (${sponsors.length})</h2>
-      ${sponsors
-        .map(
-          (x) => `<div class="row-item">
-            <div style="display:flex;align-items:center;gap:12px">
-              ${x.logo ? `<img src="${esc(resolveImg(x.logo, { thumb: true }))}" style="height:40px;object-fit:contain">` : ""}
-              <b>${esc(x.name)}</b>
-            </div>
-            <div style="display:flex;gap:6px">
-              <button class="btn sm" data-edit-sp="${esc(x.id)}">Edit</button>
-              <button class="btn sm danger" data-del-sp="${esc(x.id)}">Delete</button>
-            </div>
-          </div>`
-        )
-        .join("")}
+      ${
+        sponsors.length
+          ? sponsors
+              .map(
+                (x) => `<div class="row-item">
+                  <div style="display:flex;align-items:center;gap:12px">
+                    ${
+                      x.logo
+                        ? `<img src="${esc(resolveImg(x.logo, { thumb: true }))}" style="height:44px;max-width:90px;object-fit:contain">`
+                        : ""
+                    }
+                    <b>${esc(x.name)}</b>
+                  </div>
+                  <div style="display:flex;gap:6px">
+                    <button class="btn sm" data-edit-sp="${esc(x.id)}">Edit</button>
+                    <button class="btn sm danger" data-del-sp="${esc(x.id)}">Delete</button>
+                  </div>
+                </div>`
+              )
+              .join("")
+          : `<p style="color:#524b78">No sponsors added yet.</p>`
+      }
     </div>
   `;
 }
@@ -480,7 +557,7 @@ function renderSettingsTab() {
         <label>Brand Name<input name="brandName" value="${esc(S.brandName)}" /></label>
         <label>Brand Tagline<input name="brandTagline" value="${esc(S.brandTagline)}" /></label>
         <label>Theme Color<input type="color" name="color" value="${esc(S.color || "#5b10d6")}" style="height:42px" /></label>
-        <label>Logo URL<input name="logo" value="${esc(S.logo)}" /></label>
+        ${imgField("logo", S.logo, "Brand Logo (URL or Upload)")}
         <label>Hero Badge<input name="heroBadge" value="${esc(S.heroBadge)}" /></label>
         <label>Hero Title<input name="heroTitle" value="${esc(S.heroTitle)}" /></label>
         <label class="full">Hero Subtext<textarea name="heroSubtext" rows="2">${esc(S.heroSubtext)}</textarea></label>
@@ -497,7 +574,7 @@ function renderSettingsTab() {
         <label>Razorpay Key ID<input name="razorpayKeyId" value="${esc(S.razorpayKeyId)}" placeholder="rzp_live_..." /></label>
         <label class="full">Vercel Backend API URL<input name="vercelApiUrl" value="${esc(
           S.vercelApiUrl
-        )}" placeholder="https://mercury-events-api.vercel.app" /></label>
+        )}" placeholder="https://website-vercel-api.vercel.app" /></label>
         <label>Support WhatsApp<input name="whatsapp" value="${esc(S.whatsapp)}" /></label>
         <label>Support Email<input name="email" value="${esc(S.email)}" /></label>
         <label>Cloudinary Cloud Name<input name="cloudinaryCloudName" value="${esc(S.cloudinaryCloudName)}" /></label>
@@ -606,129 +683,171 @@ document.addEventListener("click", async (e) => {
   if (!b) return;
   const d = b.dataset;
 
-  if (d.tab) {
-    stopScanner();
-    tab = d.tab;
-    scanResult = null;
-    renderAdmin();
-    return;
-  }
-  if (d.act === "logout") {
-    stopScanner();
-    await signOut(auth);
-    return;
-  }
-  if (d.act === "add-tier") {
-    const box = $("#tiers-box");
-    const idx = box.children.length;
-    box.insertAdjacentHTML(
-      "beforeend",
-      `<div class="row-item tier-edit-row" data-tier-idx="${idx}" style="background:#faf8ff;padding:10px;border-radius:10px;margin-bottom:8px">
-        <input placeholder="Tier Name" class="t-name" style="flex:2;min-width:140px" required />
-        <input type="number" placeholder="Price ₹" class="t-price" style="flex:1;min-width:90px" required />
-        <input type="number" placeholder="Capacity" class="t-cap" style="flex:1;min-width:90px" required />
-        <input type="number" placeholder="Sold" class="t-sold" value="0" style="flex:1;min-width:80px" />
-        <button type="button" class="btn sm danger" data-rm-tier="${idx}">✕</button>
-      </div>`
-    );
-    return;
-  }
-  if (d.rmTier !== undefined) {
-    b.closest(".tier-edit-row")?.remove();
-    return;
-  }
-  if (d.editEv) {
-    editEvent = events.find((x) => x.id === d.editEv) || null;
-    return renderAdmin();
-  }
-  if (d.act === "cancel-ev") {
-    editEvent = null;
-    return renderAdmin();
-  }
-  if (d.delEv) {
-    if (!confirm("Delete this event?")) return;
-    await deleteDoc(doc(db, "event_items", d.delEv));
-    events = events.filter((x) => x.id !== d.delEv);
-    toast("Event deleted");
-    return renderAdmin();
-  }
-  if (d.editCp) {
-    editCoupon = coupons.find((x) => x.id === d.editCp) || null;
-    return renderAdmin();
-  }
-  if (d.act === "cancel-cp") {
-    editCoupon = null;
-    return renderAdmin();
-  }
-  if (d.delCp) {
-    if (!confirm("Delete this coupon?")) return;
-    await deleteDoc(doc(db, "event_coupons", d.delCp));
-    coupons = coupons.filter((x) => x.id !== d.delCp);
-    toast("Coupon deleted");
-    return renderAdmin();
-  }
-  if (d.editSp) {
-    editSponsor = sponsors.find((x) => x.id === d.editSp) || null;
-    return renderAdmin();
-  }
-  if (d.act === "cancel-sp") {
-    editSponsor = null;
-    return renderAdmin();
-  }
-  if (d.delSp) {
-    await deleteDoc(doc(db, "event_sponsors", d.delSp));
-    sponsors = sponsors.filter((x) => x.id !== d.delSp);
-    toast("Sponsor deleted");
-    return renderAdmin();
-  }
-  if (d.checkinId) {
-    const bk = bookings.find((x) => x.id === d.checkinId);
-    if (!bk) return;
-    const next = !bk.checkedIn;
-    await updateDoc(doc(db, "event_bookings", bk.id), {
-      checkedIn: next,
-      checkedInAt: next ? serverTimestamp() : null
-    });
-    bk.checkedIn = next;
-    toast(next ? "Marked Checked-In" : "Check-In undone");
-    return renderAdmin();
-  }
-  if (d.act === "export-csv") {
-    const rows = [
-      ["PassCode", "Name", "Phone", "Email", "Event", "Tickets", "Coupon", "Total", "CheckedIn"],
-      ...bookings.map((b) => [
-        b.passCode,
-        b.customer?.name,
-        b.customer?.phone,
-        b.customer?.email,
-        b.eventTitle,
-        b.totalTickets,
-        b.couponCode,
-        b.breakdown?.total,
-        b.checkedIn ? "Yes" : "No"
-      ])
-    ];
-    const csv = rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = `mercury-event-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    return;
-  }
-  if (d.act === "start-cam") {
-    if (!window.Html5Qrcode) return toast("QR Scanner library not loaded");
-    stopScanner();
-    qrScanner = new window.Html5Qrcode("qr-reader");
-    qrScanner
-      .start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, (decoded) => {
-        stopScanner();
-        verifyAndCheckIn(decoded);
-      })
-      .catch((err) => toast("Camera error: " + err));
-    return;
-  }
-  if (d.act === "stop-cam") {
-    stopScanner();
+  try {
+    if (d.clearImg) {
+      const fieldName = d.clearImg;
+      const form = b.closest("form");
+      const input = form?.querySelector(`input[name="${fieldName}"]`);
+      const fileInput = form?.querySelector(`input[data-upload-for="${fieldName}"]`);
+      const previewWrap = b.closest(".img-field")?.querySelector(".img-preview");
+      if (input) input.value = "";
+      if (fileInput) fileInput.value = "";
+      previewWrap?.querySelector("img")?.remove();
+      if (previewWrap && !previewWrap.querySelector("span")) {
+        const span = document.createElement("span");
+        span.style.cssText = "color:#524b78;font-size:.82rem";
+        span.textContent = "No image";
+        previewWrap.prepend(span);
+      }
+      toast("Image cleared. Click Save to apply.");
+      return;
+    }
+
+    if (d.tab) {
+      stopScanner();
+      tab = d.tab;
+      scanResult = null;
+      renderAdmin();
+      return;
+    }
+    if (d.act === "logout") {
+      stopScanner();
+      await signOut(auth);
+      return;
+    }
+    if (d.act === "seed-event") {
+      const sample = SAMPLE_EVENTS[0];
+      const { id, ...rest } = sample;
+      await setDoc(doc(db, "event_items", id), rest);
+      clearPublicCache();
+      await loadAll();
+      toast("Sample New Year Event created!");
+      return renderAdmin();
+    }
+    if (d.act === "add-tier") {
+      const box = $("#tiers-box");
+      const idx = box.children.length;
+      box.insertAdjacentHTML(
+        "beforeend",
+        `<div class="row-item tier-edit-row" data-tier-idx="${idx}" style="background:#faf8ff;padding:10px;border-radius:10px;margin-bottom:8px">
+          <input placeholder="Tier Name" class="t-name" style="flex:2;min-width:140px" required />
+          <input type="number" min="0" placeholder="Price ₹" class="t-price" style="flex:1;min-width:90px" required />
+          <input type="number" min="1" placeholder="Capacity" class="t-cap" style="flex:1;min-width:90px" required />
+          <input type="number" min="0" placeholder="Sold" class="t-sold" value="0" style="flex:1;min-width:80px" />
+          <button type="button" class="btn sm danger" data-rm-tier="${idx}">✕</button>
+        </div>`
+      );
+      return;
+    }
+    if (d.rmTier !== undefined) {
+      const box = $("#tiers-box");
+      if (box && box.children.length <= 1) {
+        toast("At least 1 ticket tier is required.");
+        return;
+      }
+      b.closest(".tier-edit-row")?.remove();
+      return;
+    }
+    if (d.editEv) {
+      editEvent = events.find((x) => x.id === d.editEv) || null;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return renderAdmin();
+    }
+    if (d.act === "cancel-ev") {
+      editEvent = null;
+      return renderAdmin();
+    }
+    if (d.delEv) {
+      if (!confirm("Delete this event?")) return;
+      await deleteDoc(doc(db, "event_items", d.delEv));
+      clearPublicCache();
+      events = events.filter((x) => x.id !== d.delEv);
+      toast("Event deleted");
+      return renderAdmin();
+    }
+    if (d.editCp) {
+      editCoupon = coupons.find((x) => x.id === d.editCp) || null;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return renderAdmin();
+    }
+    if (d.act === "cancel-cp") {
+      editCoupon = null;
+      return renderAdmin();
+    }
+    if (d.delCp) {
+      if (!confirm("Delete this coupon?")) return;
+      await deleteDoc(doc(db, "event_coupons", d.delCp));
+      coupons = coupons.filter((x) => x.id !== d.delCp);
+      toast("Coupon deleted");
+      return renderAdmin();
+    }
+    if (d.editSp) {
+      editSponsor = sponsors.find((x) => x.id === d.editSp) || null;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return renderAdmin();
+    }
+    if (d.act === "cancel-sp") {
+      editSponsor = null;
+      return renderAdmin();
+    }
+    if (d.delSp) {
+      await deleteDoc(doc(db, "event_sponsors", d.delSp));
+      clearPublicCache();
+      sponsors = sponsors.filter((x) => x.id !== d.delSp);
+      toast("Sponsor deleted");
+      return renderAdmin();
+    }
+    if (d.checkinId) {
+      const bk = bookings.find((x) => x.id === d.checkinId);
+      if (!bk) return;
+      const next = !bk.checkedIn;
+      await updateDoc(doc(db, "event_bookings", bk.id), {
+        checkedIn: next,
+        checkedInAt: next ? serverTimestamp() : null
+      });
+      bk.checkedIn = next;
+      toast(next ? "Marked Checked-In" : "Check-In undone");
+      return renderAdmin();
+    }
+    if (d.act === "export-csv") {
+      const rows = [
+        ["PassCode", "Name", "Phone", "Email", "Event", "Tickets", "Coupon", "Total", "CheckedIn"],
+        ...bookings.map((b) => [
+          b.passCode,
+          b.customer?.name,
+          b.customer?.phone,
+          b.customer?.email,
+          b.eventTitle,
+          b.totalTickets,
+          b.couponCode,
+          b.breakdown?.total,
+          b.checkedIn ? "Yes" : "No"
+        ])
+      ];
+      const csv = rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = `mercury-event-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      return;
+    }
+    if (d.act === "start-cam") {
+      if (!window.Html5Qrcode) return toast("QR Scanner library not loaded");
+      stopScanner();
+      qrScanner = new window.Html5Qrcode("qr-reader");
+      qrScanner
+        .start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, (decoded) => {
+          stopScanner();
+          verifyAndCheckIn(decoded);
+        })
+        .catch((err) => toast("Camera error: " + err));
+      return;
+    }
+    if (d.act === "stop-cam") {
+      stopScanner();
+    }
+  } catch (err) {
+    toast("Error: " + (err.message || err));
   }
 });
 
@@ -737,140 +856,191 @@ document.addEventListener("submit", async (e) => {
   const f = e.target;
   const fd = new FormData(f);
 
-  if (f.id === "login-form") {
-    busy = true;
-    loginErr = "";
-    renderLogin();
-    try {
-      await signInWithEmailAndPassword(auth, fd.get("email").toString().trim(), fd.get("password").toString());
-    } catch (err) {
-      loginErr = err.message;
-      busy = false;
+  try {
+    if (f.id === "login-form") {
+      busy = true;
+      loginErr = "";
       renderLogin();
+      try {
+        await signInWithEmailAndPassword(auth, fd.get("email").toString().trim(), fd.get("password").toString());
+      } catch (err) {
+        loginErr = err.message;
+        busy = false;
+        renderLogin();
+      }
+      return;
     }
-    return;
-  }
 
-  if (f.id === "event-form") {
-    const id = fd.get("id").toString().trim() || `ev-${Date.now()}`;
-    const tiers = [...f.querySelectorAll(".tier-edit-row")].map((row, idx) => {
-      const name = row.querySelector(".t-name").value.trim();
-      return {
-        id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `tier-${idx}`,
-        name,
-        price: Number(row.querySelector(".t-price").value || 0),
-        capacity: Number(row.querySelector(".t-cap").value || 0),
-        sold: Number(row.querySelector(".t-sold").value || 0)
+    if (f.id === "event-form") {
+      const tiers = [...f.querySelectorAll(".tier-edit-row")]
+        .map((row, idx) => {
+          const name = row.querySelector(".t-name").value.trim();
+          return {
+            id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `tier-${idx}`,
+            name,
+            price: Number(row.querySelector(".t-price").value || 0),
+            capacity: Number(row.querySelector(".t-cap").value || 0),
+            sold: Number(row.querySelector(".t-sold").value || 0)
+          };
+        })
+        .filter((t) => t.name);
+
+      if (!tiers.length) {
+        toast("Add at least 1 ticket tier");
+        return;
+      }
+
+      const id = fd.get("id").toString().trim() || `ev-${Date.now()}`;
+      const payload = {
+        title: fd.get("title").toString().trim(),
+        subtitle: fd.get("subtitle").toString().trim(),
+        date: fd.get("date").toString(),
+        time: fd.get("time").toString().trim(),
+        venue: fd.get("venue").toString().trim(),
+        mapLink: fd.get("mapLink").toString().trim(),
+        image: fd.get("image").toString().trim(),
+        active: f.querySelector('[name="active"]').checked,
+        featured: f.querySelector('[name="featured"]').checked,
+        tiers
       };
-    });
-    const payload = {
-      title: fd.get("title").toString().trim(),
-      subtitle: fd.get("subtitle").toString().trim(),
-      date: fd.get("date").toString(),
-      time: fd.get("time").toString().trim(),
-      venue: fd.get("venue").toString().trim(),
-      mapLink: fd.get("mapLink").toString().trim(),
-      image: fd.get("image").toString().trim(),
-      active: f.querySelector('[name="active"]').checked,
-      featured: f.querySelector('[name="featured"]').checked,
-      tiers
-    };
-    await setDoc(doc(db, "event_items", id), payload);
-    editEvent = null;
-    await loadAll();
-    toast("Event saved!");
-    return renderAdmin();
-  }
+      await setDoc(doc(db, "event_items", id), payload);
+      editEvent = null;
+      clearPublicCache();
+      await loadAll();
+      toast("Event saved!");
+      return renderAdmin();
+    }
 
-  if (f.id === "coupon-form") {
-    const code = fd.get("code").toString().trim().toUpperCase();
-    const payload = {
-      influencerName: fd.get("influencerName").toString().trim(),
-      influencerPhone: fd.get("influencerPhone").toString().trim(),
-      eventId: fd.get("eventId").toString(),
-      discountType: fd.get("discountType").toString(),
-      discountValue: Number(fd.get("discountValue") || 0),
-      commissionPct: Number(fd.get("commissionPct") || 0),
-      maxUses: Number(fd.get("maxUses") || 0),
-      expiryDate: fd.get("expiryDate").toString(),
-      active: f.querySelector('[name="active"]').checked
-    };
-    await setDoc(doc(db, "event_coupons", code), payload, { merge: true });
-    editCoupon = null;
-    await loadAll();
-    toast("Coupon saved!");
-    return renderAdmin();
-  }
+    if (f.id === "coupon-form") {
+      const code = fd.get("code").toString().trim().toUpperCase();
+      if (!code) return toast("Coupon code is required");
+      const payload = {
+        influencerName: fd.get("influencerName").toString().trim(),
+        influencerPhone: fd.get("influencerPhone").toString().trim(),
+        eventId: fd.get("eventId").toString(),
+        discountType: fd.get("discountType").toString(),
+        discountValue: Number(fd.get("discountValue") || 0),
+        commissionPct: Number(fd.get("commissionPct") || 0),
+        maxUses: Number(fd.get("maxUses") || 0),
+        expiryDate: fd.get("expiryDate").toString(),
+        active: f.querySelector('[name="active"]').checked
+      };
+      await setDoc(doc(db, "event_coupons", code), payload, { merge: true });
+      editCoupon = null;
+      await loadAll();
+      toast("Coupon saved!");
+      return renderAdmin();
+    }
 
-  if (f.id === "sponsor-form") {
-    const id = fd.get("id").toString().trim() || `sp-${Date.now()}`;
-    await setDoc(doc(db, "event_sponsors", id), {
-      name: fd.get("name").toString().trim(),
-      link: fd.get("link").toString().trim(),
-      logo: fd.get("logo").toString().trim()
-    });
-    editSponsor = null;
-    await loadAll();
-    toast("Sponsor saved!");
-    return renderAdmin();
-  }
+    if (f.id === "sponsor-form") {
+      const id = fd.get("id").toString().trim() || `sp-${Date.now()}`;
+      await setDoc(doc(db, "event_sponsors", id), {
+        name: fd.get("name").toString().trim(),
+        link: fd.get("link").toString().trim(),
+        logo: fd.get("logo").toString().trim()
+      });
+      editSponsor = null;
+      clearPublicCache();
+      await loadAll();
+      toast("Sponsor saved!");
+      return renderAdmin();
+    }
 
-  if (f.id === "ev-settings-form") {
-    const next = {
-      ...S,
-      brandName: fd.get("brandName").toString().trim(),
-      brandTagline: fd.get("brandTagline").toString().trim(),
-      color: fd.get("color").toString(),
-      logo: fd.get("logo").toString().trim(),
-      heroBadge: fd.get("heroBadge").toString().trim(),
-      heroTitle: fd.get("heroTitle").toString().trim(),
-      heroSubtext: fd.get("heroSubtext").toString().trim(),
-      platformFeePct: Number(fd.get("platformFeePct") || 0),
-      gstPct: Number(fd.get("gstPct") || 0),
-      gstMode: fd.get("gstMode").toString(),
-      razorpayKeyId: fd.get("razorpayKeyId").toString().trim(),
-      vercelApiUrl: fd.get("vercelApiUrl").toString().trim(),
-      whatsapp: fd.get("whatsapp").toString().trim(),
-      email: fd.get("email").toString().trim(),
-      cloudinaryCloudName: fd.get("cloudinaryCloudName").toString().trim(),
-      cloudinaryUploadPreset: fd.get("cloudinaryUploadPreset").toString().trim()
-    };
-    await setDoc(doc(db, "event_settings", "config"), next);
-    S = next;
-    toast("Settings saved!");
-    return renderAdmin();
-  }
+    if (f.id === "ev-settings-form") {
+      const next = {
+        ...S,
+        brandName: fd.get("brandName").toString().trim(),
+        brandTagline: fd.get("brandTagline").toString().trim(),
+        color: fd.get("color").toString(),
+        logo: fd.get("logo").toString().trim(),
+        heroBadge: fd.get("heroBadge").toString().trim(),
+        heroTitle: fd.get("heroTitle").toString().trim(),
+        heroSubtext: fd.get("heroSubtext").toString().trim(),
+        platformFeePct: Number(fd.get("platformFeePct") || 0),
+        gstPct: Number(fd.get("gstPct") || 0),
+        gstMode: fd.get("gstMode").toString(),
+        razorpayKeyId: fd.get("razorpayKeyId").toString().trim(),
+        vercelApiUrl: fd.get("vercelApiUrl").toString().trim(),
+        whatsapp: fd.get("whatsapp").toString().trim(),
+        email: fd.get("email").toString().trim(),
+        cloudinaryCloudName: fd.get("cloudinaryCloudName").toString().trim(),
+        cloudinaryUploadPreset: fd.get("cloudinaryUploadPreset").toString().trim()
+      };
+      await setDoc(doc(db, "event_settings", "config"), next);
+      S = next;
+      clearPublicCache();
+      toast("Settings saved!");
+      return renderAdmin();
+    }
 
-  if (f.id === "manual-scan-form") {
-    await verifyAndCheckIn(fd.get("code").toString());
+    if (f.id === "manual-scan-form") {
+      await verifyAndCheckIn(fd.get("code").toString());
+    }
+  } catch (err) {
+    toast("Save error: " + (err.message || err));
   }
 });
 
 document.addEventListener("input", (e) => {
-  if (e.target.id === "bk-search") {
-    searchBooking = e.target.value;
+  const t = e.target;
+  if (t.id === "bk-search") {
+    searchBooking = t.value;
     renderAdmin();
     const inp = $("#bk-search");
     if (inp) {
       inp.focus();
       inp.setSelectionRange(searchBooking.length, searchBooking.length);
     }
+    return;
+  }
+  if (t.dataset?.imgUrl) {
+    const previewWrap = t.closest(".img-field")?.querySelector(".img-preview");
+    if (!previewWrap) return;
+    const url = resolveImg(t.value.trim(), { thumb: true });
+    const img = previewWrap.querySelector("img");
+    if (url) {
+      if (img) img.src = url;
+      else {
+        previewWrap.querySelector("span")?.remove();
+        const newImg = document.createElement("img");
+        newImg.src = url;
+        newImg.alt = "Preview";
+        previewWrap.prepend(newImg);
+      }
+    } else {
+      img?.remove();
+    }
   }
 });
 
 document.addEventListener("change", async (e) => {
-  if (e.target.id === "bk-event-filter") {
-    filterEventId = e.target.value;
+  const t = e.target;
+  if (t.id === "bk-event-filter") {
+    filterEventId = t.value;
     return renderAdmin();
   }
-  if (e.target.dataset.uploadTarget) {
-    const file = e.target.files?.[0];
+  if (t.dataset.uploadFor) {
+    const file = t.files?.[0];
     if (!file) return;
-    toast("Uploading image to Cloudinary...");
+    const fieldName = t.dataset.uploadFor;
+    const form = t.closest("form");
+    const input = form?.querySelector(`input[name="${fieldName}"]`);
+    const previewWrap = t.closest(".img-field")?.querySelector(".img-preview");
+
+    toast("Optimizing & uploading to Cloudinary...");
     try {
-      const url = await uploadToCloudinary(file);
-      const target = $(e.target.dataset.uploadTarget);
-      if (target) target.value = url;
+      const url = await uploadToCloudinary(file, fieldName);
+      if (input) input.value = url;
+      const thumbUrl = resolveImg(url, { thumb: true });
+      const img = previewWrap?.querySelector("img");
+      if (img) img.src = thumbUrl;
+      else if (previewWrap) {
+        previewWrap.querySelector("span")?.remove();
+        const newImg = document.createElement("img");
+        newImg.src = thumbUrl;
+        newImg.alt = "Preview";
+        previewWrap.prepend(newImg);
+      }
       toast("Uploaded! Click Save to apply.");
     } catch (err) {
       toast("Upload failed: " + err.message);
@@ -878,9 +1048,17 @@ document.addEventListener("change", async (e) => {
   }
 });
 
+$("#ev-admin-root").innerHTML = `<div class="w" style="max-width:420px;margin:70px auto"><div class="card" style="text-align:center"><p style="color:#524b78">Loading Mercury Events Admin...</p></div></div>`;
+
 onAuthStateChanged(auth, async (u) => {
   user = u;
   busy = false;
-  if (u) await loadAll();
+  if (u) {
+    try {
+      await loadAll();
+    } catch (err) {
+      toast("Load error: " + (err.message || err));
+    }
+  }
   renderAdmin();
 });

@@ -957,53 +957,57 @@ document.addEventListener("submit", async (e) => {
     return;
   }
 
-  if (f.id === "settings-form") {
-    const oldImgs = [
-      D.settings.logo,
-      D.settings.favicon,
-      D.settings.ogImage,
-      D.settings.heroImage,
-      D.settings.approachImage,
-      D.settings.processImage,
-      D.settings.faqImage
-    ];
-    D.settings = { ...D.settings, ...v };
-    await saveContent("Settings saved & published live!");
-    const cldRes = await cleanupRemovedUrls(oldImgs);
-    if (cldRes.deleted > 0) toast(`Settings saved · ${cldRes.deleted} old image(s) removed from Cloudinary`);
-    else if (cldRes.needsSecret) toast("Settings saved! Add API Secret below to auto-delete old Cloudinary images.");
-    renderAdmin();
-    return;
-  }
-
-  if (f.id === "cloudinary-secret-form") {
-    const apiKey = (v.apiKey || CLOUDINARY_DEFAULT.apiKey || "").trim();
-    const apiSecret = (v.apiSecret || "").trim() || privateCld.apiSecret;
-    if (!apiKey || !apiSecret) {
-      toast("Enter both API Key and API Secret");
+  try {
+    if (f.id === "settings-form") {
+      const oldImgs = [
+        D.settings.logo,
+        D.settings.favicon,
+        D.settings.ogImage,
+        D.settings.heroImage,
+        D.settings.approachImage,
+        D.settings.processImage,
+        D.settings.faqImage
+      ];
+      D.settings = { ...D.settings, ...v };
+      await saveContent("Settings saved & published live!");
+      const cldRes = await cleanupRemovedUrls(oldImgs);
+      if (cldRes.deleted > 0) toast(`Settings saved · ${cldRes.deleted} old image(s) removed from Cloudinary`);
+      else if (cldRes.needsSecret) toast("Settings saved! Add API Secret below to auto-delete old Cloudinary images.");
+      renderAdmin();
       return;
     }
-    privateCld = { apiKey, apiSecret };
-    await setDoc(CLD_PRIVATE_REF, privateCld);
-    toast("Cloudinary Delete Credentials saved securely!");
-    renderAdmin();
-    return;
-  }
 
-  if (f.id === "item-form") {
-    const prev = editIdx >= 0 ? D[tab][editIdx] : null;
-    const oldImgs = [prev?.image, prev?.clientLogo].filter(Boolean);
-    if (editIdx < 0) D[tab].push(v);
-    else D[tab][editIdx] = v;
-    editIdx = -1;
-    await saveContent("Item saved & published live!");
-    const removed = oldImgs.filter((u) => u !== v.image && u !== v.clientLogo);
-    if (removed.length) {
-      const cldRes = await cleanupRemovedUrls(removed);
-      if (cldRes.deleted > 0) toast("Item saved & old image deleted from Cloudinary!");
-      else if (cldRes.needsSecret) toast("Item saved! Add API Secret in Settings to auto-delete old Cloudinary images.");
+    if (f.id === "cloudinary-secret-form") {
+      const apiKey = (v.apiKey || CLOUDINARY_DEFAULT.apiKey || "").trim();
+      const apiSecret = (v.apiSecret || "").trim() || privateCld.apiSecret;
+      if (!apiKey || !apiSecret) {
+        toast("Enter both API Key and API Secret");
+        return;
+      }
+      privateCld = { apiKey, apiSecret };
+      await setDoc(CLD_PRIVATE_REF, privateCld);
+      toast("Cloudinary Delete Credentials saved securely!");
+      renderAdmin();
+      return;
     }
-    renderAdmin();
+
+    if (f.id === "item-form") {
+      const prev = editIdx >= 0 ? D[tab][editIdx] : null;
+      const oldImgs = [prev?.image, prev?.clientLogo].filter(Boolean);
+      if (editIdx < 0) D[tab].push(v);
+      else D[tab][editIdx] = v;
+      editIdx = -1;
+      await saveContent("Item saved & published live!");
+      const removed = oldImgs.filter((u) => u !== v.image && u !== v.clientLogo);
+      if (removed.length) {
+        const cldRes = await cleanupRemovedUrls(removed);
+        if (cldRes.deleted > 0) toast("Item saved & old image deleted from Cloudinary!");
+        else if (cldRes.needsSecret) toast("Item saved! Add API Secret in Settings to auto-delete old Cloudinary images.");
+      }
+      renderAdmin();
+    }
+  } catch (err) {
+    toast("Save error: " + (err.message || err));
   }
 });
 

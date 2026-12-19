@@ -581,6 +581,47 @@ label textarea {
   overflow: hidden;
 }
 
+.img-field {
+  border: 1px dashed #c8bfe2;
+  border-radius: 10px;
+  padding: 12px;
+  margin-top: 4px;
+  background: #faf8ff;
+}
+
+.img-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.img-preview img {
+  max-height: 86px;
+  max-width: 160px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  object-fit: contain;
+  background: #fff;
+  padding: 2px;
+}
+
+.upload-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.upload-row input[type="file"] {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  font-size: 0.82rem;
+}
+
 footer {
   background: #0c0a2b;
   color: #fff;

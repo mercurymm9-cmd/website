@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js";
+import { db } from "./events-config.js?v=3";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js";
+} from "./events-defaults.js?v=3";
 
 const $ = (s) => document.querySelector(s);
 
@@ -40,7 +40,7 @@ function toast(msg) {
 }
 
 const EV_CACHE_KEY = "mmm_events_cache_v1";
-const EV_CACHE_TTL_MS = 120 * 1000; // 2 minutes cache to protect Firestore daily read quota
+const EV_CACHE_TTL_MS = 15 * 1000; // 15 seconds cache so Admin updates appear fast while avoiding rapid F5 reads
 
 async function loadPublicData() {
   try {
@@ -184,7 +184,13 @@ function renderSite() {
                       ${ev.subtitle ? `<p style="color:#524b78;font-size:.9rem">${esc(ev.subtitle)}</p>` : ""}
                       <div class="ev-meta">
                         <span>🕒 ${esc(ev.time || "")}</span>
-                        <span>📍 ${esc(ev.venue || "")}</span>
+                        <span>📍 ${esc(ev.venue || "")}${
+                    /^https?:\/\//i.test(ev.mapLink || "")
+                      ? ` · <a href="${esc(
+                          ev.mapLink
+                        )}" target="_blank" rel="noopener" style="color:var(--p);font-weight:700">Map ↗</a>`
+                      : ""
+                  }</span>
                       </div>
                       <div class="ev-foot">
                         <div>
@@ -228,7 +234,13 @@ function renderBookingModal() {
       <div>
         <span class="tag" style="margin-bottom:4px">${esc(activeEvent.date)} · ${esc(activeEvent.time)}</span>
         <h2 style="font-size:1.28rem">${esc(activeEvent.title)}</h2>
-        <small style="color:#524b78">📍 ${esc(activeEvent.venue)}</small>
+        <small style="color:#524b78">📍 ${esc(activeEvent.venue)} ${
+    /^https?:\/\//i.test(activeEvent.mapLink || "")
+      ? `<a href="${esc(
+          activeEvent.mapLink
+        )}" target="_blank" rel="noopener" style="color:var(--p);font-weight:700;margin-left:6px">Map ↗</a>`
+      : ""
+  }</small>
       </div>
       <button class="btn alt sm" type="button" data-act="close-modal">✕</button>
     </div>
