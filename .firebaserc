@@ -1,0 +1,17 @@
+{
+  "projects": {
+    "default": "mercurymarketingmedia-123"
+  },
+  "targets": {
+    "mercurymarketingmedia-123": {
+      "hosting": {
+        "main": [
+          "mercurymarketingmedia-123"
+        ],
+        "events": [
+          "mercurymarketingmedia-events"
+        ]
+      }
+    }
+  }
+}

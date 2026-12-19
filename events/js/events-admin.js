@@ -1,0 +1,886 @@
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {
+  doc,
+  getDoc,
+  setDoc,
+  deleteDoc,
+  updateDoc,
+  collection,
+  getDocs,
+  serverTimestamp,
+  query,
+  orderBy
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js";
+import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js";
+
+const $ = (s) => document.querySelector(s);
+
+let user = null;
+let tab = "dashboard";
+let S = { ...DEFAULT_EVENT_SETTINGS };
+let events = [];
+let coupons = [];
+let sponsors = [];
+let bookings = [];
+
+let editEvent = null;
+let editCoupon = null;
+let editSponsor = null;
+let searchBooking = "";
+let filterEventId = "ALL";
+let scanResult = null;
+let qrScanner = null;
+let loginErr = "";
+let busy = false;
+
+function toast(msg) {
+  const el = $("#toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+async function uploadToCloudinary(file) {
+  const cloudName = (S.cloudinaryCloudName || "").trim() || CLOUDINARY_DEFAULT.cloudName;
+  const uploadPreset = (S.cloudinaryUploadPreset || "").trim() || CLOUDINARY_DEFAULT.uploadPreset;
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("upload_preset", uploadPreset);
+  fd.append("folder", "mercury-events");
+
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+    method: "POST",
+    body: fd
+  });
+  const data = await res.json();
+  if (!res.ok || !data.secure_url) throw new Error(data.error?.message || "Upload failed");
+  return data.secure_url;
+}
+
+async function loadAll() {
+  const [setSnap, evSnap, cpSnap, spSnap, bkSnap] = await Promise.all([
+    getDoc(doc(db, "event_settings", "config")),
+    getDocs(collection(db, "event_items")),
+    getDocs(collection(db, "event_coupons")),
+    getDocs(collection(db, "event_sponsors")),
+    getDocs(query(collection(db, "event_bookings"), orderBy("createdAt", "desc"))).catch(() =>
+      getDocs(collection(db, "event_bookings"))
+    )
+  ]);
+
+  if (setSnap.exists()) S = { ...DEFAULT_EVENT_SETTINGS, ...setSnap.data() };
+  events = evSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  coupons = cpSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  sponsors = spSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  bookings = bkSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+function stopScanner() {
+  if (qrScanner) {
+    qrScanner.stop().catch(() => {});
+    qrScanner = null;
+  }
+}
+
+function renderLogin() {
+  $("#ev-admin-root").innerHTML = `
+    <div class="w" style="max-width:420px;margin:70px auto">
+      <form id="login-form" class="card">
+        <div class="brand" style="margin-bottom:14px">
+          <img src="${esc(resolveImg(S.logo, { thumb: true }))}" alt="" />
+          <span>Mercury Events Admin</span>
+        </div>
+        <h2 style="margin-bottom:6px">Sign in</h2>
+        <p style="color:#524b78;font-size:.86rem;margin-bottom:14px">Use your Firebase Admin credentials.</p>
+        ${loginErr ? `<div class="msg-err">${esc(loginErr)}</div>` : ""}
+        <label>Email<input type="email" name="email" required placeholder="admin@example.com" /></label>
+        <label>Password<input type="password" name="password" required placeholder="••••••••" /></label>
+        <button class="btn" type="submit" style="width:100%" ${busy ? "disabled" : ""}>${
+    busy ? "Signing in..." : "Sign in"
+  }</button>
+        <div style="margin-top:12px;text-align:center"><a href="/" style="color:var(--p);font-weight:700">← Back to Events Site</a></div>
+      </form>
+    </div>
+  `;
+}
+
+function renderDashboard() {
+  const paidBookings = bookings.filter((b) => b.status === "paid");
+  const totalRevenue = paidBookings.reduce((a, b) => a + Number(b.breakdown?.total || 0), 0);
+  const totalTickets = paidBookings.reduce((a, b) => a + Number(b.totalTickets || 0), 0);
+  const checkedIn = paidBookings.filter((b) => b.checkedIn).length;
+
+  const couponStats = coupons.map((c) => {
+    const matching = paidBookings.filter((b) => b.couponCode === c.id);
+    const rev = matching.reduce((a, b) => a + Number(b.breakdown?.netAmount || 0), 0);
+    const attended = matching.filter((b) => b.checkedIn).length;
+    const tix = matching.reduce((a, b) => a + Number(b.totalTickets || 0), 0);
+    const comm = (rev * Number(c.commissionPct || 0)) / 100;
+    return { ...c, bookingsCnt: matching.length, tix, attended, rev, comm };
+  });
+
+  return `
+    <div class="stats-grid">
+      <div class="stat-card"><b>${events.length}</b><span>Events</span></div>
+      <div class="stat-card"><b>${paidBookings.length}</b><span>Paid Bookings</span></div>
+      <div class="stat-card"><b>${totalTickets}</b><span>Passes Sold</span></div>
+      <div class="stat-card"><b>₹${totalRevenue.toFixed(0)}</b><span>Gross Revenue</span></div>
+      <div class="stat-card"><b>${checkedIn}</b><span>Gate Check-ins</span></div>
+      <div class="stat-card"><b>${coupons.length}</b><span>Influencer Coupons</span></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:10px">Influencer Coupon Performance</h2>
+      ${
+        couponStats.length
+          ? couponStats
+              .map(
+                (c) => `<div class="row-item">
+                  <div>
+                    <b>${esc(c.id)}</b> · ${esc(c.influencerName || "Influencer")}
+                    <div style="font-size:.82rem;color:#524b78">
+                      Bookings: <b>${c.bookingsCnt}</b> · Passes: <b>${c.tix}</b> · Attended (Scanned): <b>${
+                  c.attended
+                }</b> · Net Sales: <b>₹${c.rev.toFixed(0)}</b> · Commission (${
+                  c.commissionPct || 0
+                }%): <b>₹${c.comm.toFixed(0)}</b>
+                    </div>
+                  </div>
+                  <span class="badge ${c.active !== false ? "ok" : "danger"}">${
+                  c.active !== false ? "Active" : "Paused"
+                }</span>
+                </div>`
+              )
+              .join("")
+          : `<p style="color:#524b78">No influencer coupons created yet. Go to <b>Coupons</b> tab to add.</p>`
+      }
+    </div>
+  `;
+}
+
+function renderEventsTab() {
+  const ev = editEvent || {
+    id: "",
+    title: "",
+    subtitle: "",
+    date: "2026-12-31",
+    time: "8:00 PM Onwards",
+    venue: "",
+    mapLink: "",
+    image: "assets/event-default.jpg",
+    active: true,
+    featured: false,
+    tiers: [{ id: "general", name: "General Entry", price: 499, capacity: 100, sold: 0 }]
+  };
+
+  return `
+    <form id="event-form" class="card">
+      <h2 style="margin-bottom:12px">${ev.id ? "Edit Event" : "Create New Event"}</h2>
+      <input type="hidden" name="id" value="${esc(ev.id)}" />
+      <div class="form-grid">
+        <label>Event Title<input name="title" required value="${esc(ev.title)}" placeholder="New Year Eve Bash 2027" /></label>
+        <label>Subtitle / Lineup<input name="subtitle" value="${esc(ev.subtitle)}" placeholder="Live DJ, Countdown & Dinner" /></label>
+        <label>Date<input type="date" name="date" required value="${esc(ev.date)}" /></label>
+        <label>Time<input name="time" required value="${esc(ev.time)}" placeholder="8:00 PM Onwards" /></label>
+        <label>Venue<input name="venue" required value="${esc(ev.venue)}" placeholder="Grand Arena, Siddipet" /></label>
+        <label>Google Maps Link<input name="mapLink" value="${esc(ev.mapLink)}" placeholder="https://maps.google.com/..." /></label>
+        <div class="full">
+          <label>Event Poster URL (or Upload to Cloudinary)
+            <input type="text" name="image" id="ev-img-url" value="${esc(ev.image)}" placeholder="https://..." />
+          </label>
+          <input type="file" accept="image/*" data-upload-target="#ev-img-url" />
+        </div>
+        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="active" ${
+          ev.active !== false ? "checked" : ""
+        } style="width:auto" /> Event Active (Visible for booking)</label>
+        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="featured" ${
+          ev.featured ? "checked" : ""
+        } style="width:auto" /> Featured in Hero</label>
+      </div>
+
+      <h3 style="margin:16px 0 8px">Ticket Tiers</h3>
+      <div id="tiers-box">
+        ${(ev.tiers || [])
+          .map(
+            (t, idx) => `<div class="row-item tier-edit-row" data-tier-idx="${idx}" style="background:#faf8ff;padding:10px;border-radius:10px;margin-bottom:8px">
+              <input placeholder="Tier Name (e.g. VIP)" class="t-name" value="${esc(t.name)}" style="flex:2;min-width:140px" required />
+              <input type="number" placeholder="Price ₹" class="t-price" value="${esc(t.price)}" style="flex:1;min-width:90px" required />
+              <input type="number" placeholder="Capacity" class="t-cap" value="${esc(t.capacity)}" style="flex:1;min-width:90px" required />
+              <input type="number" placeholder="Sold" class="t-sold" value="${esc(t.sold || 0)}" style="flex:1;min-width:80px" />
+              <button type="button" class="btn sm danger" data-rm-tier="${idx}">✕</button>
+            </div>`
+          )
+          .join("")}
+      </div>
+      <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn alt sm" data-act="add-tier">+ Add Ticket Tier</button>
+        <button type="submit" class="btn">${ev.id ? "Save Event" : "Create Event"}</button>
+        ${ev.id ? `<button type="button" class="btn alt" data-act="cancel-ev">Cancel</button>` : ""}
+      </div>
+    </form>
+
+    <div class="card">
+      <h2 style="margin-bottom:10px">All Events (${events.length})</h2>
+      ${events
+        .map(
+          (e) => `<div class="row-item">
+            <div>
+              <b>${esc(e.title)}</b> <span class="badge ${e.active !== false ? "ok" : "danger"}">${
+            e.active !== false ? "Active" : "Hidden"
+          }</span>
+              <div style="font-size:.82rem;color:#524b78">${esc(e.date)} · ${esc(e.venue)} · ${
+            (e.tiers || []).length
+          } tier(s)</div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="btn sm" data-edit-ev="${esc(e.id)}">Edit</button>
+              <button class="btn sm danger" data-del-ev="${esc(e.id)}">Delete</button>
+            </div>
+          </div>`
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderCouponsTab() {
+  const c = editCoupon || {
+    id: "",
+    influencerName: "",
+    influencerPhone: "",
+    discountType: "percent",
+    discountValue: 10,
+    commissionPct: 10,
+    maxUses: 100,
+    expiryDate: "",
+    eventId: "ALL",
+    active: true
+  };
+
+  return `
+    <form id="coupon-form" class="card">
+      <h2 style="margin-bottom:12px">${c.id ? `Edit Coupon: ${esc(c.id)}` : "Create Influencer Coupon"}</h2>
+      <div class="form-grid">
+        <label>Coupon Code<input name="code" required value="${esc(c.id)}" ${
+    c.id ? "readonly" : ""
+  } placeholder="NEWYEAR20" style="text-transform:uppercase" /></label>
+        <label>Influencer Name<input name="influencerName" required value="${esc(c.influencerName)}" placeholder="Ravi Teja" /></label>
+        <label>Influencer Phone<input name="influencerPhone" value="${esc(c.influencerPhone)}" placeholder="+91 ..." /></label>
+        <label>Event Scope
+          <select name="eventId">
+            <option value="ALL" ${c.eventId === "ALL" ? "selected" : ""}>All Events</option>
+            ${events
+              .map(
+                (e) =>
+                  `<option value="${esc(e.id)}" ${c.eventId === e.id ? "selected" : ""}>${esc(
+                    e.title
+                  )}</option>`
+              )
+              .join("")}
+          </select>
+        </label>
+        <label>Discount Type
+          <select name="discountType">
+            <option value="percent" ${c.discountType !== "flat" ? "selected" : ""}>Percentage (%)</option>
+            <option value="flat" ${c.discountType === "flat" ? "selected" : ""}>Flat Amount (₹)</option>
+          </select>
+        </label>
+        <label>Discount Value<input type="number" name="discountValue" required value="${esc(c.discountValue)}" /></label>
+        <label>Influencer Commission (%)<input type="number" step="0.5" name="commissionPct" value="${esc(
+          c.commissionPct || 0
+        )}" /></label>
+        <label>Max Uses<input type="number" name="maxUses" value="${esc(c.maxUses || 100)}" /></label>
+        <label>Expiry Date (Optional)<input type="date" name="expiryDate" value="${esc(c.expiryDate || "")}" /></label>
+        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="active" ${
+          c.active !== false ? "checked" : ""
+        } style="width:auto" /> Active</label>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:10px">
+        <button class="btn" type="submit">${c.id ? "Save Coupon" : "Create Coupon"}</button>
+        ${c.id ? `<button type="button" class="btn alt" data-act="cancel-cp">Cancel</button>` : ""}
+      </div>
+    </form>
+
+    <div class="card">
+      <h2 style="margin-bottom:10px">All Influencer Coupons (${coupons.length})</h2>
+      ${coupons
+        .map((cp) => {
+          const matched = bookings.filter((b) => b.status === "paid" && b.couponCode === cp.id);
+          const scanned = matched.filter((b) => b.checkedIn).length;
+          return `<div class="row-item">
+            <div>
+              <b>${esc(cp.id)}</b> · ${esc(cp.influencerName)} (${
+            cp.discountType === "flat" ? `₹${cp.discountValue} OFF` : `${cp.discountValue}% OFF`
+          })
+              <div style="font-size:.82rem;color:#524b78">
+                Bookings: <b>${matched.length}</b> · Scanned Attended: <b>${scanned}</b> · Commission: <b>${
+            cp.commissionPct || 0
+          }%</b>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="btn sm" data-edit-cp="${esc(cp.id)}">Edit</button>
+              <button class="btn sm danger" data-del-cp="${esc(cp.id)}">Delete</button>
+            </div>
+          </div>`;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+function renderSponsorsTab() {
+  const sp = editSponsor || { id: "", name: "", logo: "", link: "" };
+  return `
+    <form id="sponsor-form" class="card">
+      <h2 style="margin-bottom:12px">${sp.id ? "Edit Sponsor" : "Add Sponsor"}</h2>
+      <input type="hidden" name="id" value="${esc(sp.id)}" />
+      <div class="form-grid">
+        <label>Sponsor Name<input name="name" required value="${esc(sp.name)}" placeholder="Brand Name" /></label>
+        <label>Website Link (Optional)<input name="link" value="${esc(sp.link)}" placeholder="https://..." /></label>
+        <div class="full">
+          <label>Sponsor Logo URL (or Upload)<input type="text" name="logo" id="sp-logo-url" value="${esc(
+            sp.logo
+          )}" placeholder="https://..." /></label>
+          <input type="file" accept="image/*" data-upload-target="#sp-logo-url" />
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:10px">
+        <button class="btn" type="submit">${sp.id ? "Save Sponsor" : "Add Sponsor"}</button>
+        ${sp.id ? `<button type="button" class="btn alt" data-act="cancel-sp">Cancel</button>` : ""}
+      </div>
+    </form>
+
+    <div class="card">
+      <h2 style="margin-bottom:10px">All Sponsors (${sponsors.length})</h2>
+      ${sponsors
+        .map(
+          (x) => `<div class="row-item">
+            <div style="display:flex;align-items:center;gap:12px">
+              ${x.logo ? `<img src="${esc(resolveImg(x.logo, { thumb: true }))}" style="height:40px;object-fit:contain">` : ""}
+              <b>${esc(x.name)}</b>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="btn sm" data-edit-sp="${esc(x.id)}">Edit</button>
+              <button class="btn sm danger" data-del-sp="${esc(x.id)}">Delete</button>
+            </div>
+          </div>`
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderBookingsTab() {
+  const q = searchBooking.trim().toLowerCase();
+  const filtered = bookings.filter((b) => {
+    if (filterEventId !== "ALL" && b.eventId !== filterEventId) return false;
+    if (!q) return true;
+    return [b.passCode, b.customer?.name, b.customer?.phone, b.customer?.email, b.couponCode]
+      .join(" ")
+      .toLowerCase()
+      .includes(q);
+  });
+
+  return `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+        <h2>Bookings (${filtered.length})</h2>
+        <button class="btn sm alt" data-act="export-csv">Export CSV</button>
+      </div>
+      <div class="form-grid" style="margin-bottom:12px">
+        <input id="bk-search" value="${esc(searchBooking)}" placeholder="Search name, phone, pass code, coupon..." />
+        <select id="bk-event-filter">
+          <option value="ALL">All Events</option>
+          ${events
+            .map(
+              (e) =>
+                `<option value="${esc(e.id)}" ${filterEventId === e.id ? "selected" : ""}>${esc(
+                  e.title
+                )}</option>`
+            )
+            .join("")}
+        </select>
+      </div>
+      ${
+        filtered.length
+          ? filtered
+              .map(
+                (b) => `<div class="row-item">
+                  <div>
+                    <b>${esc(b.customer?.name)}</b> · ${esc(b.customer?.phone)} · <span class="badge">${esc(
+                  b.passCode
+                )}</span>
+                    <span class="badge ${b.checkedIn ? "warn" : "ok"}">${
+                  b.checkedIn ? "Checked-In" : "Paid"
+                }</span>
+                    <div style="font-size:.82rem;color:#524b78">
+                      ${esc(b.eventTitle)} · ${b.totalTickets} Pass(es) · ₹${Number(
+                  b.breakdown?.total || 0
+                ).toFixed(2)} ${b.couponCode ? `· Coupon: <b>${esc(b.couponCode)}</b>` : ""}
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <a class="btn sm alt" href="/pass?id=${encodeURIComponent(b.id)}" target="_blank">Pass ↗</a>
+                    <button class="btn sm" data-checkin-id="${esc(b.id)}">${
+                  b.checkedIn ? "Undo Check-In" : "Mark Checked-In"
+                }</button>
+                  </div>
+                </div>`
+              )
+              .join("")
+          : `<p style="color:#524b78">No matching bookings found.</p>`
+      }
+    </div>
+  `;
+}
+
+function renderScannerTab() {
+  return `
+    <div class="card">
+      <h2 style="margin-bottom:8px">Gate QR Pass Scanner</h2>
+      <p style="color:#524b78;font-size:.88rem;margin-bottom:12px">
+        Scan the customer's QR code with your phone camera or enter their Pass Code (e.g. <b>MMM-A1B2C3</b>).
+      </p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button class="btn sm" data-act="start-cam">Start Camera Scanner</button>
+        <button class="btn alt sm" data-act="stop-cam">Stop Camera</button>
+      </div>
+      <div id="qr-reader"></div>
+      <form id="manual-scan-form" style="display:flex;gap:8px;margin-top:12px">
+        <input name="code" placeholder="Enter Pass Code (MMM-...) or Booking ID" required style="text-transform:uppercase" />
+        <button class="btn sm" type="submit">Verify Pass</button>
+      </form>
+      ${
+        scanResult
+          ? `<div class="card" style="margin-top:14px;border-color:${
+              scanResult.ok ? "var(--ok)" : "var(--danger)"
+            };background:${scanResult.ok ? "#ecfdf5" : "#fef2f2"}">
+              <h3>${esc(scanResult.title)}</h3>
+              <p style="margin-top:6px">${esc(scanResult.message)}</p>
+            </div>`
+          : ""
+      }
+    </div>
+  `;
+}
+
+function renderSettingsTab() {
+  return `
+    <form id="ev-settings-form" class="card">
+      <h2 style="margin-bottom:12px">Events, Razorpay, Commission & GST Settings</h2>
+      <div class="form-grid">
+        <label>Brand Name<input name="brandName" value="${esc(S.brandName)}" /></label>
+        <label>Brand Tagline<input name="brandTagline" value="${esc(S.brandTagline)}" /></label>
+        <label>Theme Color<input type="color" name="color" value="${esc(S.color || "#5b10d6")}" style="height:42px" /></label>
+        <label>Logo URL<input name="logo" value="${esc(S.logo)}" /></label>
+        <label>Hero Badge<input name="heroBadge" value="${esc(S.heroBadge)}" /></label>
+        <label>Hero Title<input name="heroTitle" value="${esc(S.heroTitle)}" /></label>
+        <label class="full">Hero Subtext<textarea name="heroSubtext" rows="2">${esc(S.heroSubtext)}</textarea></label>
+        <label>Razorpay / Platform Fee (%)<input type="number" step="0.1" name="platformFeePct" value="${esc(
+          S.platformFeePct
+        )}" /></label>
+        <label>GST (%)<input type="number" step="0.1" name="gstPct" value="${esc(S.gstPct)}" /></label>
+        <label>GST Calculation Mode
+          <select name="gstMode">
+            <option value="fee" ${S.gstMode !== "total" ? "selected" : ""}>GST on Platform Fee only (Recommended)</option>
+            <option value="total" ${S.gstMode === "total" ? "selected" : ""}>GST on Ticket + Platform Fee</option>
+          </select>
+        </label>
+        <label>Razorpay Key ID<input name="razorpayKeyId" value="${esc(S.razorpayKeyId)}" placeholder="rzp_live_..." /></label>
+        <label class="full">Vercel Backend API URL<input name="vercelApiUrl" value="${esc(
+          S.vercelApiUrl
+        )}" placeholder="https://mercury-events-api.vercel.app" /></label>
+        <label>Support WhatsApp<input name="whatsapp" value="${esc(S.whatsapp)}" /></label>
+        <label>Support Email<input name="email" value="${esc(S.email)}" /></label>
+        <label>Cloudinary Cloud Name<input name="cloudinaryCloudName" value="${esc(S.cloudinaryCloudName)}" /></label>
+        <label>Cloudinary Upload Preset<input name="cloudinaryUploadPreset" value="${esc(
+          S.cloudinaryUploadPreset
+        )}" /></label>
+      </div>
+      <button class="btn" type="submit" style="margin-top:12px">Save Settings</button>
+    </form>
+  `;
+}
+
+function renderAdmin() {
+  document.documentElement.style.setProperty("--p", S.color || "#5b10d6");
+  if (!user) return renderLogin();
+
+  const tabs = [
+    ["dashboard", "Dashboard"],
+    ["events", "Events"],
+    ["coupons", "Influencer Coupons"],
+    ["sponsors", "Sponsors"],
+    ["bookings", "Bookings"],
+    ["scanner", "QR Scanner"],
+    ["settings", "Fees & Settings"]
+  ];
+
+  let body = "";
+  if (tab === "dashboard") body = renderDashboard();
+  else if (tab === "events") body = renderEventsTab();
+  else if (tab === "coupons") body = renderCouponsTab();
+  else if (tab === "sponsors") body = renderSponsorsTab();
+  else if (tab === "bookings") body = renderBookingsTab();
+  else if (tab === "scanner") body = renderScannerTab();
+  else if (tab === "settings") body = renderSettingsTab();
+
+  $("#ev-admin-root").innerHTML = `
+    <header>
+      <div class="w head-row">
+        <div class="brand">
+          <img src="${esc(resolveImg(S.logo, { thumb: true }))}" alt="" />
+          <span>Events Admin<small>${esc(user.email)}</small></span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a class="btn alt sm" href="/" target="_blank">View Events Site ↗</a>
+          <button class="btn danger sm" data-act="logout">Sign out</button>
+        </div>
+      </div>
+    </header>
+    <div class="w" style="padding-bottom:40px">
+      <div class="tabs">
+        ${tabs
+          .map(
+            ([id, label]) =>
+              `<button class="btn sm ${tab === id ? "" : "alt"}" data-tab="${id}">${label}</button>`
+          )
+          .join("")}
+      </div>
+      ${body}
+    </div>
+  `;
+}
+
+async function verifyAndCheckIn(rawText) {
+  let id = rawText.trim();
+  let code = rawText.trim().toUpperCase();
+  try {
+    const parsed = JSON.parse(rawText);
+    if (parsed.id) id = parsed.id;
+    if (parsed.code) code = parsed.code.toUpperCase();
+  } catch {}
+
+  const found = bookings.find((b) => b.id === id || (b.passCode || "").toUpperCase() === code);
+  if (!found) {
+    scanResult = { ok: false, title: "INVALID PASS ❌", message: `No paid booking found for: ${rawText}` };
+    return renderAdmin();
+  }
+  if (found.status !== "paid") {
+    scanResult = { ok: false, title: "UNPAID BOOKING ❌", message: `Booking status: ${found.status}` };
+    return renderAdmin();
+  }
+  if (found.checkedIn) {
+    scanResult = {
+      ok: false,
+      title: "ALREADY CHECKED IN ⚠️",
+      message: `${found.customer?.name} (${found.passCode}) already entered!`
+    };
+    return renderAdmin();
+  }
+
+  await updateDoc(doc(db, "event_bookings", found.id), {
+    checkedIn: true,
+    checkedInAt: serverTimestamp()
+  });
+  found.checkedIn = true;
+  scanResult = {
+    ok: true,
+    title: "VALID PASS — ENTRY GRANTED ✅",
+    message: `${found.customer?.name} · ${found.totalTickets} Pass(es) · ${found.eventTitle} (${found.passCode})`
+  };
+  toast("Checked-In successfully!");
+  renderAdmin();
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+
+  if (d.tab) {
+    stopScanner();
+    tab = d.tab;
+    scanResult = null;
+    renderAdmin();
+    return;
+  }
+  if (d.act === "logout") {
+    stopScanner();
+    await signOut(auth);
+    return;
+  }
+  if (d.act === "add-tier") {
+    const box = $("#tiers-box");
+    const idx = box.children.length;
+    box.insertAdjacentHTML(
+      "beforeend",
+      `<div class="row-item tier-edit-row" data-tier-idx="${idx}" style="background:#faf8ff;padding:10px;border-radius:10px;margin-bottom:8px">
+        <input placeholder="Tier Name" class="t-name" style="flex:2;min-width:140px" required />
+        <input type="number" placeholder="Price ₹" class="t-price" style="flex:1;min-width:90px" required />
+        <input type="number" placeholder="Capacity" class="t-cap" style="flex:1;min-width:90px" required />
+        <input type="number" placeholder="Sold" class="t-sold" value="0" style="flex:1;min-width:80px" />
+        <button type="button" class="btn sm danger" data-rm-tier="${idx}">✕</button>
+      </div>`
+    );
+    return;
+  }
+  if (d.rmTier !== undefined) {
+    b.closest(".tier-edit-row")?.remove();
+    return;
+  }
+  if (d.editEv) {
+    editEvent = events.find((x) => x.id === d.editEv) || null;
+    return renderAdmin();
+  }
+  if (d.act === "cancel-ev") {
+    editEvent = null;
+    return renderAdmin();
+  }
+  if (d.delEv) {
+    if (!confirm("Delete this event?")) return;
+    await deleteDoc(doc(db, "event_items", d.delEv));
+    events = events.filter((x) => x.id !== d.delEv);
+    toast("Event deleted");
+    return renderAdmin();
+  }
+  if (d.editCp) {
+    editCoupon = coupons.find((x) => x.id === d.editCp) || null;
+    return renderAdmin();
+  }
+  if (d.act === "cancel-cp") {
+    editCoupon = null;
+    return renderAdmin();
+  }
+  if (d.delCp) {
+    if (!confirm("Delete this coupon?")) return;
+    await deleteDoc(doc(db, "event_coupons", d.delCp));
+    coupons = coupons.filter((x) => x.id !== d.delCp);
+    toast("Coupon deleted");
+    return renderAdmin();
+  }
+  if (d.editSp) {
+    editSponsor = sponsors.find((x) => x.id === d.editSp) || null;
+    return renderAdmin();
+  }
+  if (d.act === "cancel-sp") {
+    editSponsor = null;
+    return renderAdmin();
+  }
+  if (d.delSp) {
+    await deleteDoc(doc(db, "event_sponsors", d.delSp));
+    sponsors = sponsors.filter((x) => x.id !== d.delSp);
+    toast("Sponsor deleted");
+    return renderAdmin();
+  }
+  if (d.checkinId) {
+    const bk = bookings.find((x) => x.id === d.checkinId);
+    if (!bk) return;
+    const next = !bk.checkedIn;
+    await updateDoc(doc(db, "event_bookings", bk.id), {
+      checkedIn: next,
+      checkedInAt: next ? serverTimestamp() : null
+    });
+    bk.checkedIn = next;
+    toast(next ? "Marked Checked-In" : "Check-In undone");
+    return renderAdmin();
+  }
+  if (d.act === "export-csv") {
+    const rows = [
+      ["PassCode", "Name", "Phone", "Email", "Event", "Tickets", "Coupon", "Total", "CheckedIn"],
+      ...bookings.map((b) => [
+        b.passCode,
+        b.customer?.name,
+        b.customer?.phone,
+        b.customer?.email,
+        b.eventTitle,
+        b.totalTickets,
+        b.couponCode,
+        b.breakdown?.total,
+        b.checkedIn ? "Yes" : "No"
+      ])
+    ];
+    const csv = rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = `mercury-event-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    return;
+  }
+  if (d.act === "start-cam") {
+    if (!window.Html5Qrcode) return toast("QR Scanner library not loaded");
+    stopScanner();
+    qrScanner = new window.Html5Qrcode("qr-reader");
+    qrScanner
+      .start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, (decoded) => {
+        stopScanner();
+        verifyAndCheckIn(decoded);
+      })
+      .catch((err) => toast("Camera error: " + err));
+    return;
+  }
+  if (d.act === "stop-cam") {
+    stopScanner();
+  }
+});
+
+document.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const fd = new FormData(f);
+
+  if (f.id === "login-form") {
+    busy = true;
+    loginErr = "";
+    renderLogin();
+    try {
+      await signInWithEmailAndPassword(auth, fd.get("email").toString().trim(), fd.get("password").toString());
+    } catch (err) {
+      loginErr = err.message;
+      busy = false;
+      renderLogin();
+    }
+    return;
+  }
+
+  if (f.id === "event-form") {
+    const id = fd.get("id").toString().trim() || `ev-${Date.now()}`;
+    const tiers = [...f.querySelectorAll(".tier-edit-row")].map((row, idx) => {
+      const name = row.querySelector(".t-name").value.trim();
+      return {
+        id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `tier-${idx}`,
+        name,
+        price: Number(row.querySelector(".t-price").value || 0),
+        capacity: Number(row.querySelector(".t-cap").value || 0),
+        sold: Number(row.querySelector(".t-sold").value || 0)
+      };
+    });
+    const payload = {
+      title: fd.get("title").toString().trim(),
+      subtitle: fd.get("subtitle").toString().trim(),
+      date: fd.get("date").toString(),
+      time: fd.get("time").toString().trim(),
+      venue: fd.get("venue").toString().trim(),
+      mapLink: fd.get("mapLink").toString().trim(),
+      image: fd.get("image").toString().trim(),
+      active: f.querySelector('[name="active"]').checked,
+      featured: f.querySelector('[name="featured"]').checked,
+      tiers
+    };
+    await setDoc(doc(db, "event_items", id), payload);
+    editEvent = null;
+    await loadAll();
+    toast("Event saved!");
+    return renderAdmin();
+  }
+
+  if (f.id === "coupon-form") {
+    const code = fd.get("code").toString().trim().toUpperCase();
+    const payload = {
+      influencerName: fd.get("influencerName").toString().trim(),
+      influencerPhone: fd.get("influencerPhone").toString().trim(),
+      eventId: fd.get("eventId").toString(),
+      discountType: fd.get("discountType").toString(),
+      discountValue: Number(fd.get("discountValue") || 0),
+      commissionPct: Number(fd.get("commissionPct") || 0),
+      maxUses: Number(fd.get("maxUses") || 0),
+      expiryDate: fd.get("expiryDate").toString(),
+      active: f.querySelector('[name="active"]').checked
+    };
+    await setDoc(doc(db, "event_coupons", code), payload, { merge: true });
+    editCoupon = null;
+    await loadAll();
+    toast("Coupon saved!");
+    return renderAdmin();
+  }
+
+  if (f.id === "sponsor-form") {
+    const id = fd.get("id").toString().trim() || `sp-${Date.now()}`;
+    await setDoc(doc(db, "event_sponsors", id), {
+      name: fd.get("name").toString().trim(),
+      link: fd.get("link").toString().trim(),
+      logo: fd.get("logo").toString().trim()
+    });
+    editSponsor = null;
+    await loadAll();
+    toast("Sponsor saved!");
+    return renderAdmin();
+  }
+
+  if (f.id === "ev-settings-form") {
+    const next = {
+      ...S,
+      brandName: fd.get("brandName").toString().trim(),
+      brandTagline: fd.get("brandTagline").toString().trim(),
+      color: fd.get("color").toString(),
+      logo: fd.get("logo").toString().trim(),
+      heroBadge: fd.get("heroBadge").toString().trim(),
+      heroTitle: fd.get("heroTitle").toString().trim(),
+      heroSubtext: fd.get("heroSubtext").toString().trim(),
+      platformFeePct: Number(fd.get("platformFeePct") || 0),
+      gstPct: Number(fd.get("gstPct") || 0),
+      gstMode: fd.get("gstMode").toString(),
+      razorpayKeyId: fd.get("razorpayKeyId").toString().trim(),
+      vercelApiUrl: fd.get("vercelApiUrl").toString().trim(),
+      whatsapp: fd.get("whatsapp").toString().trim(),
+      email: fd.get("email").toString().trim(),
+      cloudinaryCloudName: fd.get("cloudinaryCloudName").toString().trim(),
+      cloudinaryUploadPreset: fd.get("cloudinaryUploadPreset").toString().trim()
+    };
+    await setDoc(doc(db, "event_settings", "config"), next);
+    S = next;
+    toast("Settings saved!");
+    return renderAdmin();
+  }
+
+  if (f.id === "manual-scan-form") {
+    await verifyAndCheckIn(fd.get("code").toString());
+  }
+});
+
+document.addEventListener("input", (e) => {
+  if (e.target.id === "bk-search") {
+    searchBooking = e.target.value;
+    renderAdmin();
+    const inp = $("#bk-search");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(searchBooking.length, searchBooking.length);
+    }
+  }
+});
+
+document.addEventListener("change", async (e) => {
+  if (e.target.id === "bk-event-filter") {
+    filterEventId = e.target.value;
+    return renderAdmin();
+  }
+  if (e.target.dataset.uploadTarget) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    toast("Uploading image to Cloudinary...");
+    try {
+      const url = await uploadToCloudinary(file);
+      const target = $(e.target.dataset.uploadTarget);
+      if (target) target.value = url;
+      toast("Uploaded! Click Save to apply.");
+    } catch (err) {
+      toast("Upload failed: " + err.message);
+    }
+  }
+});
+
+onAuthStateChanged(auth, async (u) => {
+  user = u;
+  busy = false;
+  if (u) await loadAll();
+  renderAdmin();
+});

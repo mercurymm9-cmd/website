@@ -1,263 +1,88 @@
 <!DOCTYPE html>
-
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Mercury Marketing Media</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mercury Marketing Media — Digital Marketing & Growth Agency</title>
+  <meta name="description" content="AI-informed strategy, creative content, SEO, Google & Meta Ads, branding, and web development for startups and growing brands." />
+  <meta name="theme-color" content="#5b10d6" />
+  <link rel="canonical" href="https://mercurymarketingmedia-123.web.app/" />
 
-<script src="https://cdn.tailwindcss.com"></script>
+  <link rel="icon" type="image/png" href="assets/images/logo.png" />
+  <link rel="shortcut icon" type="image/png" href="assets/images/logo.png" />
+  <link rel="apple-touch-icon" href="assets/images/logo.png" />
 
-<style>
-body{
-    background:#0B1020;
-    overflow-x:hidden;
-}
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Mercury Marketing Media" />
+  <meta property="og:title" content="Mercury Marketing Media — Digital Marketing & Growth Agency" />
+  <meta property="og:description" content="AI-informed strategy, creative content and performance marketing for startups, small businesses and growing brands." />
+  <meta property="og:url" content="https://mercurymarketingmedia-123.web.app/" />
+  <meta property="og:image" content="https://mercurymarketingmedia-123.web.app/assets/images/hero.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Mercury Marketing Media — Digital Marketing & Growth Agency" />
+  <meta name="twitter:description" content="AI-informed strategy, creative content and performance marketing for startups, small businesses and growing brands." />
+  <meta name="twitter:image" content="https://mercurymarketingmedia-123.web.app/assets/images/hero.jpg" />
 
-.gradient-bg{
-    background:
-    radial-gradient(circle at 20% 20%, rgba(139,92,246,.25), transparent 30%),
-    radial-gradient(circle at 80% 10%, rgba(34,211,238,.20), transparent 25%),
-    radial-gradient(circle at 70% 80%, rgba(236,72,153,.15), transparent 30%),
-    #0B1020;
-}
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem("mmm_site_cache_v1");
+        if (raw) {
+          var c = JSON.parse(raw);
+          var s = c && c.settings;
+          if (s) {
+            if (s.color) {
+              document.documentElement.style.setProperty("--p", s.color);
+              var tm = document.querySelector('meta[name="theme-color"]');
+              if (tm) tm.content = s.color;
+            }
+            if (s.seoTitle) document.title = s.seoTitle;
+          }
+        } else {
+          var st = document.createElement("style");
+          st.id = "boot-cloak";
+          st.textContent = "body{opacity:0;transition:opacity .18s ease}";
+          document.head.appendChild(st);
+          setTimeout(function () {
+            var el = document.getElementById("boot-cloak");
+            if (el) el.remove();
+          }, 260);
+        }
+      } catch (e) {}
+    })();
+  </script>
 
-.glass{
-    background:rgba(255,255,255,.06);
-    backdrop-filter:blur(20px);
-    border:1px solid rgba(255,255,255,.08);
-}
+  <script id="org-schema" type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "ProfessionalService",
+    "name": "Mercury Marketing Media",
+    "url": "https://mercurymarketingmedia-123.web.app/",
+    "logo": "https://mercurymarketingmedia-123.web.app/assets/images/logo.png",
+    "image": "https://mercurymarketingmedia-123.web.app/assets/images/hero.jpg",
+    "email": "mercurymarketingmedia9@gmail.com",
+    "telephone": "+91 94909 57769",
+    "address": {
+      "@type": "PostalAddress",
+      "addressLocality": "Siddipet",
+      "addressRegion": "Telangana",
+      "addressCountry": "IN"
+    }
+  }
+  </script>
 
-.glow{
-    box-shadow:0 0 60px rgba(139,92,246,.25);
-}
-
-.float{
-    animation:float 6s ease-in-out infinite;
-}
-
-@keyframes float{
-    0%,100%{transform:translateY(0)}
-    50%{transform:translateY(-15px)}
-}
-</style>
-
+  <link rel="dns-prefetch" href="https://res.cloudinary.com" />
+  <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css?v=8" />
 </head>
-
-<body class="text-white gradient-bg">
-
-<!-- NAVBAR -->
-
-<nav class="max-w-7xl mx-auto px-6 py-6 flex justify-between items-center">
-    <div class="text-2xl font-bold">
-        Mercury<span class="text-cyan-400">.</span>
-    </div>
-
-```
-<div class="hidden md:flex gap-8 text-slate-300">
-    <a href="#">Home</a>
-    <a href="#">Services</a>
-    <a href="#">About</a>
-    <a href="#">Contact</a>
-</div>
-
-<button class="px-5 py-3 rounded-full bg-gradient-to-r from-violet-600 to-pink-500">
-    Get Consultation
-</button>
-```
-
-</nav>
-
-<!-- HERO -->
-
-<section class="max-w-7xl mx-auto px-6 pt-10 pb-20">
-
-<div class="grid lg:grid-cols-2 gap-12 items-center">
-
-<div>
-
-<div class="inline-flex px-4 py-2 rounded-full glass text-sm mb-8">
-🚀 Performance Marketing Agency
-</div>
-
-<h1 class="text-5xl md:text-7xl font-bold leading-tight">
-Grow Faster With
-<span class="bg-gradient-to-r from-violet-400 via-pink-400 to-cyan-400 bg-clip-text text-transparent">
-Performance Marketing
-</span>
-That Delivers Results
-</h1>
-
-<p class="text-slate-400 text-lg mt-8 max-w-xl">
-We help businesses generate quality leads, increase visibility,
-and scale revenue through digital marketing, branding,
-creative campaigns, and modern web experiences.
-</p>
-
-<div class="flex flex-wrap gap-4 mt-10">
-<button class="px-7 py-4 rounded-full bg-gradient-to-r from-violet-600 to-pink-500 font-semibold">
-Get Free Consultation
-</button>
-
-<button class="px-7 py-4 rounded-full glass">
-View Services
-</button>
-</div>
-
-<div class="flex flex-wrap gap-3 mt-10">
-<span class="glass px-4 py-2 rounded-full">SEO</span>
-<span class="glass px-4 py-2 rounded-full">Google Ads</span>
-<span class="glass px-4 py-2 rounded-full">Social Media</span>
-<span class="glass px-4 py-2 rounded-full">Web Development</span>
-</div>
-
-</div>
-
-<!-- RIGHT SIDE -->
-
-<div class="relative h-[600px]">
-
-<div class="absolute right-10 top-20 w-72 h-72 rounded-full bg-gradient-to-r from-violet-500 to-pink-500 blur-3xl opacity-40 glow"></div>
-
-<div class="absolute right-20 top-12 glass rounded-3xl p-6 w-72 float">
-<div class="text-slate-400">Campaign Reach</div>
-<div class="text-6xl font-bold mt-3">45M</div>
-<div class="text-cyan-400 mt-2">↑ 340% Growth</div>
-</div>
-
-<div class="absolute left-0 top-60 glass rounded-3xl p-6 w-60 float">
-<div class="text-slate-400">Clients Served</div>
-<div class="text-5xl font-bold mt-2">500+</div>
-</div>
-
-<div class="absolute right-0 bottom-16 glass rounded-3xl p-6 w-64 float">
-<div class="text-slate-400">ROI Increase</div>
-<div class="text-5xl font-bold mt-2">300%</div>
-</div>
-
-</div>
-
-</div>
-
-</section>
-
-<!-- STATS -->
-
-<section class="max-w-7xl mx-auto px-6 py-16">
-<div class="grid md:grid-cols-3 gap-6">
-
-<div class="glass rounded-3xl p-8">
-<h3 class="text-5xl font-bold">50+</h3>
-<p class="text-slate-400 mt-2">Brands Served</p>
-</div>
-
-<div class="glass rounded-3xl p-8">
-<h3 class="text-5xl font-bold">10M+</h3>
-<p class="text-slate-400 mt-2">Ad Impressions</p>
-</div>
-
-<div class="glass rounded-3xl p-8">
-<h3 class="text-5xl font-bold">300%</h3>
-<p class="text-slate-400 mt-2">Average Growth</p>
-</div>
-
-</div>
-</section>
-
-<!-- SERVICES -->
-
-<section class="max-w-7xl mx-auto px-6 py-24">
-
-<div class="text-center mb-16">
-<h2 class="text-5xl font-bold">
-Our Services
-</h2>
-<p class="text-slate-400 mt-4">
-Everything your business needs to grow online.
-</p>
-</div>
-
-<div class="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-
-<div class="glass rounded-3xl p-8">
-<h3 class="text-2xl font-semibold">SEO & Local SEO</h3>
-<p class="text-slate-400 mt-3">
-Improve rankings and visibility.
-</p>
-</div>
-
-<div class="glass rounded-3xl p-8">
-<h3 class="text-2xl font-semibold">Google Ads</h3>
-<p class="text-slate-400 mt-3">
-High-converting paid campaigns.
-</p>
-</div>
-
-<div class="glass rounded-3xl p-8">
-<h3 class="text-2xl font-semibold">Social Media Marketing</h3>
-<p class="text-slate-400 mt-3">
-Build audience and engagement.
-</p>
-</div>
-
-<div class="glass rounded-3xl p-8">
-<h3 class="text-2xl font-semibold">Performance Marketing</h3>
-<p class="text-slate-400 mt-3">
-ROI-focused growth strategies.
-</p>
-</div>
-
-<div class="glass rounded-3xl p-8">
-<h3 class="text-2xl font-semibold">Website Development</h3>
-<p class="text-slate-400 mt-3">
-Modern responsive websites.
-</p>
-</div>
-
-<div class="glass rounded-3xl p-8">
-<h3 class="text-2xl font-semibold">Branding & Design</h3>
-<p class="text-slate-400 mt-3">
-Identity systems and creatives.
-</p>
-</div>
-
-</div>
-
-</section>
-
-<!-- CTA -->
-
-<section class="max-w-6xl mx-auto px-6 pb-24">
-
-<div class="glass rounded-[40px] p-12 text-center">
-
-<h2 class="text-5xl font-bold">
-Ready To Scale Your Business?
-</h2>
-
-<p class="text-slate-400 mt-6 text-lg">
-Let's build your next growth story together.
-</p>
-
-<div class="mt-10 flex justify-center gap-4 flex-wrap">
-
-<button class="px-8 py-4 rounded-full bg-gradient-to-r from-violet-600 to-pink-500">
-Schedule Consultation
-</button>
-
-<button class="px-8 py-4 rounded-full border border-white/20">
-Contact Us
-</button>
-
-</div>
-
-</div>
-
-</section>
-
-<footer class="border-t border-white/10 py-8 text-center text-slate-500">
-© 2026 Mercury Marketing Media. All Rights Reserved.
-</footer>
-
+<body>
+  <div id="site"></div>
+  <dialog id="box"></dialog>
+  <script type="module" src="js/site.js?v=8"></script>
 </body>
 </html>
