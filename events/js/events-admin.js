@@ -15,8 +15,8 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=5";
-import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=5";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=6";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=6";
 
 const $ = (s) => document.querySelector(s);
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -247,7 +247,7 @@ function renderEventsTab() {
   };
 
   return `
-    <form id="event-form" class="card">
+    <form id="event-form" class="card" novalidate>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
         <h2>${ev.id ? "Edit Event" : "Create New Event"}</h2>
         ${
@@ -927,6 +927,23 @@ document.addEventListener("submit", async (e) => {
 
     if (f.id === "event-form") {
       eventFormErr = "";
+
+      const title = fd.get("title").toString().trim();
+      const date = fd.get("date").toString().trim();
+      const time = fd.get("time").toString().trim();
+      const venue = fd.get("venue").toString().trim();
+
+      if (!title || !date || !time || !venue) {
+        const missing = !title ? "Event Title" : !date ? "Event Date" : !time ? "Display Time Text" : "Venue";
+        eventFormErr = `Please fill in "${missing}" above before saving.`;
+        toast(eventFormErr);
+        renderAdmin();
+        const targetField = f.querySelector(`[name="${!title ? "title" : !date ? "date" : !time ? "time" : "venue"}"]`);
+        targetField?.scrollIntoView({ behavior: "smooth", block: "center" });
+        targetField?.focus();
+        return;
+      }
+
       const submitBtn = f.querySelector('button[type="submit"]');
       if (submitBtn) {
         submitBtn.disabled = true;
@@ -1079,7 +1096,9 @@ document.addEventListener("input", (e) => {
   if (t.dataset?.imgUrl) {
     const previewWrap = t.closest(".img-field")?.querySelector(".img-preview");
     if (!previewWrap) return;
-    const url = resolveImg(t.value.trim(), { thumb: true });
+    const raw = t.value.trim();
+    const valid = /^(https?:\/\/|assets\/|\/)/i.test(raw);
+    const url = valid ? resolveImg(raw, { thumb: true }) : "";
     const img = previewWrap.querySelector("img");
     if (url) {
       if (img) img.src = url;
@@ -1090,7 +1109,7 @@ document.addEventListener("input", (e) => {
         newImg.alt = "Preview";
         previewWrap.prepend(newImg);
       }
-    } else {
+    } else if (!raw) {
       img?.remove();
     }
   }
