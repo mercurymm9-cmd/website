@@ -15,8 +15,8 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=10";
-import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=10";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=11";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=11";
 
 const $ = (s) => document.querySelector(s);
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -151,6 +151,19 @@ function stopScanner() {
     qrScanner.stop().catch(() => {});
     qrScanner = null;
   }
+}
+
+function startCameraScanner() {
+  if (!window.Html5Qrcode) return toast("QR Scanner library not loaded");
+  if (!document.getElementById("qr-reader")) return;
+  stopScanner();
+  qrScanner = new window.Html5Qrcode("qr-reader");
+  qrScanner
+    .start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, (decoded) => {
+      stopScanner();
+      verifyAndCheckIn(decoded);
+    })
+    .catch((err) => toast("Camera error: " + err));
 }
 
 function renderLogin() {
@@ -652,8 +665,14 @@ function renderSettingsTab() {
         <label class="full">Vercel Backend API URL<input name="vercelApiUrl" value="${esc(
           S.vercelApiUrl || DEFAULT_EVENT_SETTINGS.vercelApiUrl
         )}" placeholder="https://website-vercel-api.vercel.app" /></label>
-        <label>Support WhatsApp<input name="whatsapp" value="${esc(S.whatsapp)}" /></label>
-        <label>Support Email<input name="email" value="${esc(S.email)}" /></label>
+        <label>Support WhatsApp (digits with country code)<input name="whatsapp" value="${esc(S.whatsapp)}" placeholder="919490957769" /></label>
+        <label>Support Call Phone Number (Shown in Footer & Call Button)<input name="supportPhone" value="${esc(S.supportPhone || "")}" placeholder="+91 94909 57769" /></label>
+        <label class="full">Support Email<input name="email" value="${esc(S.email)}" /></label>
+        <label>Instagram URL (Floating Icon)<input name="instagram" value="${esc(S.instagram || "")}" placeholder="https://instagram.com/..." /></label>
+        <label>YouTube URL (Floating Icon)<input name="youtube" value="${esc(S.youtube || "")}" placeholder="https://youtube.com/..." /></label>
+        <label>Facebook URL (Floating Icon)<input name="facebook" value="${esc(S.facebook || "")}" placeholder="https://facebook.com/..." /></label>
+        <label>X / Twitter URL (Floating Icon)<input name="twitter" value="${esc(S.twitter || "")}" placeholder="https://x.com/..." /></label>
+        <label class="full">Main Website URL<input name="website" value="${esc(S.website || "")}" placeholder="https://mercurymarketingmedia.co.in/" /></label>
         <label>Cloudinary Cloud Name<input name="cloudinaryCloudName" value="${esc(S.cloudinaryCloudName)}" /></label>
         <label>Cloudinary Upload Preset<input name="cloudinaryUploadPreset" value="${esc(
           S.cloudinaryUploadPreset
@@ -711,6 +730,10 @@ function renderAdmin() {
       </div>
       ${body}
     </div>
+    <button type="button" class="admin-qr-fab" data-act="quick-scan" title="Quick Scan QR Pass">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="7" width="4" height="4"/><rect x="7" y="13" width="4" height="4"/><path d="M13 13h4v4h-4z"/></svg>
+      Scan QR
+    </button>
   `;
 }
 
@@ -1109,16 +1132,17 @@ document.addEventListener("click", async (e) => {
       a.click();
       return;
     }
-    if (d.act === "start-cam") {
-      if (!window.Html5Qrcode) return toast("QR Scanner library not loaded");
+    if (d.act === "quick-scan") {
       stopScanner();
-      qrScanner = new window.Html5Qrcode("qr-reader");
-      qrScanner
-        .start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, (decoded) => {
-          stopScanner();
-          verifyAndCheckIn(decoded);
-        })
-        .catch((err) => toast("Camera error: " + err));
+      tab = "scanner";
+      scanResult = null;
+      renderAdmin();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setTimeout(() => startCameraScanner(), 120);
+      return;
+    }
+    if (d.act === "start-cam") {
+      startCameraScanner();
       return;
     }
     if (d.act === "stop-cam") {
@@ -1212,7 +1236,13 @@ document.addEventListener("submit", async (e) => {
         razorpayKeyId: fd.get("razorpayKeyId").toString().trim(),
         vercelApiUrl: fd.get("vercelApiUrl").toString().trim(),
         whatsapp: fd.get("whatsapp").toString().trim(),
+        supportPhone: fd.get("supportPhone").toString().trim(),
         email: fd.get("email").toString().trim(),
+        instagram: fd.get("instagram").toString().trim(),
+        youtube: fd.get("youtube").toString().trim(),
+        facebook: fd.get("facebook").toString().trim(),
+        twitter: fd.get("twitter").toString().trim(),
+        website: fd.get("website").toString().trim(),
         cloudinaryCloudName: fd.get("cloudinaryCloudName").toString().trim(),
         cloudinaryUploadPreset: fd.get("cloudinaryUploadPreset").toString().trim()
       };

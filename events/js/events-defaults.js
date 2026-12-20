@@ -13,7 +13,13 @@ export const DEFAULT_EVENT_SETTINGS = {
   razorpayKeyId: "",
   vercelApiUrl: "https://website-vercel-api.vercel.app",
   whatsapp: "919490957769",
+  supportPhone: "+91 94909 57769",
   email: "mercurymarketingmedia9@gmail.com",
+  instagram: "",
+  facebook: "",
+  youtube: "",
+  twitter: "",
+  website: "https://mercurymarketingmedia.co.in/",
   cloudinaryCloudName: "wvhajo3x",
   cloudinaryUploadPreset: "ml_default"
 };

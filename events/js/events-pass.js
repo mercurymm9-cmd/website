@@ -1,6 +1,6 @@
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=10";
-import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js?v=10";
+import { db } from "./events-config.js?v=11";
+import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js?v=11";
 
 const $ = (s) => document.querySelector(s);
 
@@ -121,6 +121,16 @@ async function downloadPassPng(booking, settings, qrDataUrl) {
     }
 
     const booking = { id: bSnap.id, ...bSnap.data() };
+    try {
+      localStorage.setItem(
+        "mmm_recent_pass_v1",
+        JSON.stringify({
+          bookingId: booking.id,
+          passCode: booking.passCode || "",
+          eventTitle: booking.eventTitle || ""
+        })
+      );
+    } catch {}
     const passUrl = `${location.origin}/pass?id=${encodeURIComponent(booking.id)}`;
     const qrPayload = JSON.stringify({ id: booking.id, code: booking.passCode, url: passUrl });
     const qrDataUrl = makeQrDataUrl(qrPayload);
@@ -141,11 +151,17 @@ async function downloadPassPng(booking, settings, qrDataUrl) {
             }
           </div>
           <div class="pass-body">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-              <b>${esc(booking.passCode)}</b>
-              <span class="badge ${booking.checkedIn ? "warn" : "ok"}">${
+            <div class="pass-code-banner">
+              <div>
+                <small style="display:block;color:#524b78;font-weight:700;text-transform:uppercase;font-size:.7rem;letter-spacing:.06em">Pass Code</small>
+                <span class="pass-code-val">${esc(booking.passCode || "—")}</span>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <button class="btn alt sm" type="button" id="copy-code">Copy Code</button>
+                <span class="badge ${booking.checkedIn ? "warn" : "ok"}">${
       booking.checkedIn ? "Already Checked-In" : "Valid Entry Pass"
     }</span>
+              </div>
             </div>
             <p><b>Attendee:</b> ${esc(booking.customer?.name)}</p>
             <p><b>Phone:</b> ${esc(booking.customer?.phone)}</p>
@@ -182,6 +198,14 @@ async function downloadPassPng(booking, settings, qrDataUrl) {
     `;
 
     $("#dl-pass").onclick = () => downloadPassPng(booking, settings, qrDataUrl);
+    $("#copy-code").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(booking.passCode || "");
+        toast(`Pass Code copied: ${booking.passCode}`);
+      } catch {
+        toast("Copy failed — note down: " + booking.passCode);
+      }
+    };
     $("#copy-link").onclick = async () => {
       try {
         await navigator.clipboard.writeText(passUrl);

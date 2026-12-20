@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=10";
+import { db } from "./events-config.js?v=11";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js?v=10";
+} from "./events-defaults.js?v=11";
 
 const $ = (s) => document.querySelector(s);
 
@@ -200,8 +200,30 @@ function renderSite() {
   ensurePartyBackdrop();
 
   const waDigits = (S.whatsapp || "").replace(/\D/g, "");
+  const phoneDisplay = (S.supportPhone || "").trim() || (waDigits ? `+${waDigits}` : "");
+  const phoneDigits = phoneDisplay.replace(/\D/g, "");
   const featured = events.find((e) => e.featured) || events[0];
   const featuredLeft = featured ? getEventRemaining(featured) : 0;
+
+  const fabItems = [];
+  if (safeHref(S.instagram)) {
+    fabItems.push(`<a class="fab-btn fab-ig" href="${esc(safeHref(S.instagram))}" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>`);
+  }
+  if (safeHref(S.youtube)) {
+    fabItems.push(`<a class="fab-btn fab-yt" href="${esc(safeHref(S.youtube))}" target="_blank" rel="noopener" aria-label="YouTube" title="YouTube"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.8 2.8 0 00-2-2C17.9 4.7 12 4.7 12 4.7s-5.9 0-7.6.5a2.8 2.8 0 00-2 2A29 29 0 002 12a29 29 0 00.4 4.8 2.8 2.8 0 002 2c1.7.5 7.6.5 7.6.5s5.9 0 7.6-.5a2.8 2.8 0 002-2A29 29 0 0022 12a29 29 0 00-.4-4.8zM10 15.1V8.9l5.2 3.1-5.2 3.1z"/></svg></a>`);
+  }
+  if (safeHref(S.facebook)) {
+    fabItems.push(`<a class="fab-btn fab-fb" href="${esc(safeHref(S.facebook))}" target="_blank" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 21v-8h2.7l.4-3h-3.1V8.1c0-.9.3-1.5 1.6-1.5h1.6V3.9c-.8-.1-1.6-.2-2.4-.2-2.4 0-4 1.4-4 4.1V10H7.6v3h2.7v8h3.2z"/></svg></a>`);
+  }
+  if (safeHref(S.twitter)) {
+    fabItems.push(`<a class="fab-btn fab-x" href="${esc(safeHref(S.twitter))}" target="_blank" rel="noopener" aria-label="X (Twitter)" title="X / Twitter"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.2 3h3l-6.6 7.5L22.3 21h-6l-4.7-6.2L6.2 21h-3l7-8L2.7 3h6.2l4.2 5.6L18.2 3zm-1 16.2h1.7L7.9 4.7H6.1l11.1 14.5z"/></svg></a>`);
+  }
+  if (phoneDigits) {
+    fabItems.push(`<a class="fab-btn fab-call" href="tel:+${esc(phoneDigits)}" aria-label="Call Support" title="Call ${esc(phoneDisplay)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1 1 .4 1.9.7 2.8a2 2 0 01-.5 2.1L8.1 9.9a16 16 0 006 6l1.3-1.2a2 2 0 012.1-.5c.9.3 1.8.6 2.8.7a2 2 0 011.7 2z"/></svg></a>`);
+  }
+  if (waDigits) {
+    fabItems.push(`<a class="fab-btn fab-wa" href="https://wa.me/${esc(waDigits)}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp" title="WhatsApp Enquiry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 00-7.8 13.5L3 21l4.7-1.2A9 9 0 1012 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 9.2c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.6 1.5c.1.2 0 .4-.1.6l-.5.5a6.5 6.5 0 002.6 2.6l.5-.5c.2-.2.4-.2.6-.1l1.5.6c.3.1.4.3.4.5v.5c0 .3-.2.6-.6.8-.5.3-1.4.4-2.5 0a9.5 9.5 0 01-4.8-4.8c-.4-1.1-.3-2 0-2.5z" fill="currentColor"/></svg></a>`);
+  }
 
   const spHtml = sponsors
     .map((sp) => {
@@ -353,29 +375,25 @@ function renderSite() {
     </section>
 
     <footer>
-      <div class="w" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div class="w" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
         <span>© ${new Date().getFullYear()} ${esc(S.brandName)} · Official Event Portal</span>
-        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+        <div class="footer-links">
           ${
-            waDigits
-              ? `<a href="https://wa.me/${esc(waDigits)}" target="_blank" rel="noopener">💬 WhatsApp Support</a>`
+            phoneDigits
+              ? `<a class="footer-link" href="tel:+${esc(phoneDigits)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1 1 .4 1.9.7 2.8a2 2 0 01-.5 2.1L8.1 9.9a16 16 0 006 6l1.3-1.2a2 2 0 012.1-.5c.9.3 1.8.6 2.8.7a2 2 0 011.7 2z"/></svg>${esc(phoneDisplay)}</a>`
               : ""
           }
-          ${S.email ? `<a href="mailto:${esc(S.email)}">✉️ ${esc(S.email)}</a>` : ""}
-          <a href="/admin" style="opacity:.7">Admin</a>
+          ${
+            waDigits
+              ? `<a class="footer-link" href="https://wa.me/${esc(waDigits)}" target="_blank" rel="noopener">💬 WhatsApp Support</a>`
+              : ""
+          }
+          ${S.email ? `<a class="footer-link" href="mailto:${esc(S.email)}">✉️ ${esc(S.email)}</a>` : ""}
         </div>
       </div>
     </footer>
 
-    ${
-      waDigits
-        ? `<a class="wa-float" href="https://wa.me/${esc(
-            waDigits
-          )}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp" title="WhatsApp Enquiry">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 00-7.8 13.5L3 21l4.7-1.2A9 9 0 1012 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 9.2c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.6 1.5c.1.2 0 .4-.1.6l-.5.5a6.5 6.5 0 002.6 2.6l.5-.5c.2-.2.4-.2.6-.1l1.5.6c.3.1.4.3.4.5v.5c0 .3-.2.6-.6.8-.5.3-1.4.4-2.5 0a9.5 9.5 0 01-4.8-4.8c-.4-1.1-.3-2 0-2.5z" fill="currentColor"/></svg>
-          </a>`
-        : ""
-    }
+    ${fabItems.length ? `<div class="fab-stack" aria-label="Quick Contact & Social Links">${fabItems.join("")}</div>` : ""}
   `;
 
   startCountdowns();
@@ -525,20 +543,61 @@ function renderBookingModal() {
   if (!modal.open) modal.showModal();
 }
 
-function openFindPassModal() {
+function getRecentPass() {
+  try {
+    const raw = localStorage.getItem("mmm_recent_pass_v1");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function openFindPassModal(errorText = "", matches = null) {
   const modal = $("#book-modal");
+  const recent = getRecentPass();
   modal.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-      <h2>Open Your Event Pass</h2>
+      <h2>🎟️ Open Your Event Pass</h2>
       <button class="btn alt sm" type="button" data-act="close-modal">✕</button>
     </div>
+    ${
+      recent?.bookingId
+        ? `<div class="pass-code-banner" style="margin-bottom:14px">
+            <div>
+              <small style="display:block;color:#524b78;font-weight:700">Your Recent Pass</small>
+              <b class="pass-code-val" style="font-size:1.05rem">${esc(recent.passCode || "View Pass")}</b>
+              <div style="font-size:.82rem;color:#524b78">${esc(recent.eventTitle || "")}</div>
+            </div>
+            <a class="btn sm" href="/pass?id=${encodeURIComponent(recent.bookingId)}">Open Pass →</a>
+          </div>`
+        : ""
+    }
     <p style="color:#524b78;font-size:.9rem;margin-bottom:12px">
-      Paste your Booking ID from your pass link to view & download your QR pass.
+      Enter your <b>Pass Code</b> (e.g. <code>MMM-A1B2C3</code>) OR your booked <b>10-digit Phone Number</b>.
     </p>
     <form id="find-pass-form">
-      <label>Booking ID<input name="bookingId" required placeholder="e.g. a1b2c3d4..." /></label>
-      <button class="btn" type="submit" style="width:100%">View Pass →</button>
+      <label>Pass Code or Phone Number<input name="query" required placeholder="MMM-A1B2C3 or 9876543210" autocomplete="off" /></label>
+      ${errorText ? `<div class="msg-err">${esc(errorText)}</div>` : ""}
+      <button class="btn" type="submit" style="width:100%">Find My Pass →</button>
     </form>
+    ${
+      Array.isArray(matches) && matches.length
+        ? `<div style="margin-top:14px;display:grid;gap:8px">
+            <small style="font-weight:700;color:#524b78">Found ${matches.length} pass(es):</small>
+            ${matches
+              .map(
+                (m) => `<div class="tier-row" style="margin:0">
+                  <div>
+                    <b>${esc(m.passCode || "Pass")}</b> · ${esc(m.eventTitle)}
+                    <div style="font-size:.8rem;color:#524b78">${esc(m.eventDate)}${m.slotLabel ? ` · ${esc(m.slotLabel)}` : ""} · ${m.totalTickets} Pass(es)</div>
+                  </div>
+                  <a class="btn sm" href="/pass?id=${encodeURIComponent(m.bookingId)}">Open →</a>
+                </div>`
+              )
+              .join("")}
+          </div>`
+        : ""
+    }
   `;
   if (!modal.open) modal.showModal();
 }
@@ -642,8 +701,33 @@ document.addEventListener("click", (e) => {
 document.addEventListener("submit", async (e) => {
   if (e.target.id === "find-pass-form") {
     e.preventDefault();
-    const id = new FormData(e.target).get("bookingId")?.toString().trim();
-    if (id) location.href = `/pass?id=${encodeURIComponent(id)}`;
+    const q = new FormData(e.target).get("query")?.toString().trim() || "";
+    if (!q) return;
+    const btn = e.target.querySelector('button[type="submit"]');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Searching...";
+    }
+    try {
+      const apiBase = (S.vercelApiUrl || DEFAULT_EVENT_SETTINGS.vercelApiUrl || "")
+        .trim()
+        .replace(/\/+$/, "");
+      if (!apiBase) throw new Error("Pass lookup backend is not configured.");
+      const res = await fetch(`${apiBase}/api/find-pass`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Pass not found");
+      if (data.matches?.length === 1) {
+        location.href = `/pass?id=${encodeURIComponent(data.matches[0].bookingId)}`;
+        return;
+      }
+      openFindPassModal("", data.matches || []);
+    } catch (err) {
+      openFindPassModal(err.message || "Could not find pass.");
+    }
     return;
   }
 
