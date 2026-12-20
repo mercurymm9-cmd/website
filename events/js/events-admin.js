@@ -15,8 +15,8 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=7";
-import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=7";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=8";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=8";
 
 const $ = (s) => document.querySelector(s);
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -316,7 +316,7 @@ function renderEventsTab() {
       ${eventFormErr ? `<div class="msg-err">${esc(eventFormErr)}</div>` : ""}
       <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap">
         <button type="button" class="btn alt sm" data-act="add-tier">+ Add Ticket Tier</button>
-        <button type="submit" class="btn">${ev.id ? "Save Event" : "Create Event"}</button>
+        <button type="button" class="btn" data-act="save-event">${ev.id ? "Save Event" : "Create Event"}</button>
         ${ev.id ? `<button type="button" class="btn alt" data-act="cancel-ev">Cancel</button>` : ""}
       </div>
     </form>
@@ -715,6 +715,101 @@ async function verifyAndCheckIn(rawText) {
   renderAdmin();
 }
 
+async function handleSaveEvent(f) {
+  if (!f) return;
+  const fd = new FormData(f);
+  eventFormErr = "";
+  eventFormOk = "";
+
+  const title = (fd.get("title") || "").toString().trim();
+  const date = (fd.get("date") || "").toString().trim();
+  const time = (fd.get("time") || "").toString().trim();
+  const venue = (fd.get("venue") || "").toString().trim();
+
+  if (!title || !date || !time || !venue) {
+    const missing = !title ? "Event Title" : !date ? "Event Date" : !time ? "Display Time Text" : "Venue";
+    eventFormErr = `Please fill in "${missing}" above before saving.`;
+    toast(eventFormErr);
+    renderAdmin();
+    const targetField = f.querySelector(`[name="${!title ? "title" : !date ? "date" : !time ? "time" : "venue"}"]`);
+    targetField?.scrollIntoView({ behavior: "smooth", block: "center" });
+    targetField?.focus();
+    return;
+  }
+
+  const saveBtn = f.querySelector('[data-act="save-event"], button[type="submit"]');
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving...";
+  }
+  toast("Saving event...");
+
+  try {
+    const slots = [...f.querySelectorAll(".slot-edit-row")]
+      .map((row, idx) => {
+        const label = row.querySelector(".s-label").value.trim();
+        return {
+          id: label.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `slot-${idx}`,
+          label,
+          date: row.querySelector(".s-date").value || date,
+          time: row.querySelector(".s-time").value.trim(),
+          capacity: Number(row.querySelector(".s-cap").value || 0),
+          sold: Number(row.querySelector(".s-sold").value || 0)
+        };
+      })
+      .filter((s) => s.label);
+
+    const tiers = [...f.querySelectorAll(".tier-edit-row")]
+      .map((row, idx) => {
+        const name = row.querySelector(".t-name").value.trim();
+        return {
+          id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `tier-${idx}`,
+          name,
+          price: Number(row.querySelector(".t-price").value || 0),
+          capacity: Number(row.querySelector(".t-cap").value || 0),
+          sold: Number(row.querySelector(".t-sold").value || 0)
+        };
+      })
+      .filter((t) => t.name);
+
+    if (!tiers.length) {
+      eventFormErr = "Add at least 1 ticket tier.";
+      toast(eventFormErr);
+      return renderAdmin();
+    }
+
+    const id = (fd.get("id") || "").toString().trim() || `ev-${Date.now()}`;
+    const payload = {
+      title,
+      category: (fd.get("category") || "").toString().trim(),
+      subtitle: (fd.get("subtitle") || "").toString().trim(),
+      description: (fd.get("description") || "").toString().trim(),
+      date,
+      startTime: (fd.get("startTime") || "").toString() || "20:00",
+      time,
+      venue,
+      mapLink: (fd.get("mapLink") || "").toString().trim(),
+      image: (fd.get("image") || "").toString().trim(),
+      active: Boolean(f.querySelector('[name="active"]')?.checked),
+      featured: Boolean(f.querySelector('[name="featured"]')?.checked),
+      slots,
+      tiers
+    };
+
+    await setDoc(doc(db, "event_items", id), payload);
+    editEvent = null;
+    clearPublicCache();
+    await loadAll();
+    eventFormOk = `Saved "${payload.title}" successfully!`;
+    toast("Event saved!");
+    renderAdmin();
+  } catch (err) {
+    eventFormErr = err.message || "Could not save event";
+    toast("Save error: " + eventFormErr);
+    renderAdmin();
+  }
+}
+
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
@@ -805,12 +900,18 @@ document.addEventListener("click", async (e) => {
       b.closest(".tier-edit-row")?.remove();
       return;
     }
+    if (d.act === "save-event") {
+      await handleSaveEvent(b.closest("form"));
+      return;
+    }
     if (d.editEv) {
       eventFormErr = "";
       eventFormOk = "";
       editEvent = events.find((x) => x.id === d.editEv) || null;
+      renderAdmin();
       window.scrollTo({ top: 0, behavior: "smooth" });
-      return renderAdmin();
+      if (editEvent) toast(`Editing: ${editEvent.title}`);
+      return;
     }
     if (d.act === "cancel-ev") {
       editEvent = null;
@@ -931,87 +1032,8 @@ document.addEventListener("submit", async (e) => {
     }
 
     if (f.id === "event-form") {
-      eventFormErr = "";
-      eventFormOk = "";
-
-      const title = fd.get("title").toString().trim();
-      const date = fd.get("date").toString().trim();
-      const time = fd.get("time").toString().trim();
-      const venue = fd.get("venue").toString().trim();
-
-      if (!title || !date || !time || !venue) {
-        const missing = !title ? "Event Title" : !date ? "Event Date" : !time ? "Display Time Text" : "Venue";
-        eventFormErr = `Please fill in "${missing}" above before saving.`;
-        toast(eventFormErr);
-        renderAdmin();
-        const targetField = f.querySelector(`[name="${!title ? "title" : !date ? "date" : !time ? "time" : "venue"}"]`);
-        targetField?.scrollIntoView({ behavior: "smooth", block: "center" });
-        targetField?.focus();
-        return;
-      }
-
-      const submitBtn = f.querySelector('button[type="submit"]');
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = "Saving...";
-      }
-
-      const slots = [...f.querySelectorAll(".slot-edit-row")]
-        .map((row, idx) => {
-          const label = row.querySelector(".s-label").value.trim();
-          return {
-            id: label.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `slot-${idx}`,
-            label,
-            date: row.querySelector(".s-date").value || fd.get("date").toString(),
-            time: row.querySelector(".s-time").value.trim(),
-            capacity: Number(row.querySelector(".s-cap").value || 0),
-            sold: Number(row.querySelector(".s-sold").value || 0)
-          };
-        })
-        .filter((s) => s.label);
-
-      const tiers = [...f.querySelectorAll(".tier-edit-row")]
-        .map((row, idx) => {
-          const name = row.querySelector(".t-name").value.trim();
-          return {
-            id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `tier-${idx}`,
-            name,
-            price: Number(row.querySelector(".t-price").value || 0),
-            capacity: Number(row.querySelector(".t-cap").value || 0),
-            sold: Number(row.querySelector(".t-sold").value || 0)
-          };
-        })
-        .filter((t) => t.name);
-
-      if (!tiers.length) {
-        eventFormErr = "Add at least 1 ticket tier.";
-        return renderAdmin();
-      }
-
-      const id = fd.get("id").toString().trim() || `ev-${Date.now()}`;
-      const payload = {
-        title: fd.get("title").toString().trim(),
-        category: fd.get("category").toString().trim(),
-        subtitle: fd.get("subtitle").toString().trim(),
-        description: fd.get("description").toString().trim(),
-        date: fd.get("date").toString(),
-        startTime: fd.get("startTime").toString() || "20:00",
-        time: fd.get("time").toString().trim(),
-        venue: fd.get("venue").toString().trim(),
-        mapLink: fd.get("mapLink").toString().trim(),
-        image: fd.get("image").toString().trim(),
-        active: f.querySelector('[name="active"]').checked,
-        featured: f.querySelector('[name="featured"]').checked,
-        slots,
-        tiers
-      };
-      await setDoc(doc(db, "event_items", id), payload);
-      editEvent = null;
-      clearPublicCache();
-      await loadAll();
-      eventFormOk = `Saved "${payload.title}" successfully!`;
-      toast("Event saved!");
-      return renderAdmin();
+      await handleSaveEvent(f);
+      return;
     }
 
     if (f.id === "coupon-form") {
@@ -1105,7 +1127,7 @@ document.addEventListener("input", (e) => {
     const previewWrap = t.closest(".img-field")?.querySelector(".img-preview");
     if (!previewWrap) return;
     const raw = t.value.trim();
-    const valid = /^(https?:\/\/|assets\/|\/)/i.test(raw);
+    const valid = /^https?:\/\/.+/i.test(raw) || /^assets\/.+\.(png|jpg|jpeg|webp|gif|svg)$/i.test(raw);
     const url = valid ? resolveImg(raw, { thumb: true }) : "";
     const img = previewWrap.querySelector("img");
     if (url) {
