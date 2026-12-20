@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=9";
+import { db } from "./events-config.js?v=10";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js?v=9";
+} from "./events-defaults.js?v=10";
 
 const $ = (s) => document.querySelector(s);
 
@@ -168,9 +168,36 @@ function startCountdowns() {
   cdTimer = setInterval(update, 1000);
 }
 
+function ensurePartyBackdrop() {
+  if (!document.body.classList.contains("ev-party") || $(".party-bg")) return;
+  const colors = ["#fbbf24", "#ec4899", "#a855f7", "#22d3ee", "#fde68a", "#f472b6"];
+  const confetti = Array.from({ length: 22 }, (_, i) => {
+    const left = (i * 4.7 + (i % 3) * 1.4) % 98;
+    const dur = 8 + (i % 7) * 1.6;
+    const delay = -((i * 1.3) % 10);
+    const col = colors[i % colors.length];
+    const round = i % 3 === 0 ? " round" : "";
+    return `<span class="confetti-piece${round}" style="left:${left.toFixed(1)}%;background:${col};animation-duration:${dur.toFixed(1)}s;animation-delay:${delay.toFixed(1)}s"></span>`;
+  }).join("");
+
+  document.body.insertAdjacentHTML(
+    "afterbegin",
+    `<div class="party-bg" aria-hidden="true">
+      <div class="party-beam b1"></div>
+      <div class="party-beam b2"></div>
+      <div class="party-beam b3"></div>
+      <div class="party-orb o1"></div>
+      <div class="party-orb o2"></div>
+      <div class="party-orb o3"></div>
+      ${confetti}
+    </div>`
+  );
+}
+
 function renderSite() {
   document.documentElement.style.setProperty("--p", S.color || "#5b10d6");
   document.title = `${S.brandName} — Events & Passes`;
+  ensurePartyBackdrop();
 
   const waDigits = (S.whatsapp || "").replace(/\D/g, "");
   const featured = events.find((e) => e.featured) || events[0];
@@ -223,14 +250,29 @@ function renderSite() {
         <div>
           ${
             S.heroImage || featured?.image
-              ? `<img class="hero-poster" src="${esc(resolveImg(S.heroImage || featured.image))}" alt="${esc(
+              ? `<div class="hero-poster-wrap"><img class="hero-poster" src="${esc(resolveImg(S.heroImage || featured.image))}" alt="${esc(
                   featured?.title || S.brandName
-                )}" />`
+                )}" /></div>`
               : ""
           }
         </div>
       </div>
     </section>
+
+    <div class="vibe-ribbon" aria-hidden="true">
+      <div class="vibe-track">
+        <span>✨ Live Music & DJ Nights</span>
+        <span>🎉 Grand Celebration Experience</span>
+        <span>🔥 Exclusive Influencer Promo Codes</span>
+        <span>🎟️ Instant Digital QR Passes</span>
+        <span>🥳 Countdown, Lights & Good Vibes</span>
+        <span>✨ Live Music & DJ Nights</span>
+        <span>🎉 Grand Celebration Experience</span>
+        <span>🔥 Exclusive Influencer Promo Codes</span>
+        <span>🎟️ Instant Digital QR Passes</span>
+        <span>🥳 Countdown, Lights & Good Vibes</span>
+      </div>
+    </div>
 
     ${
       sponsors.length

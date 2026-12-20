@@ -802,3 +802,404 @@ footer {
     align-items: stretch;
   }
 }
+
+/* ============================================================
+   CELEBRATION / PARTY VIBE THEME (ONLY Events Site & Pass Page)
+   Scoped via body.ev-party so Events Admin stays crisp & bright
+   ============================================================ */
+body.ev-party {
+  --party-gold: #fbbf24;
+  --party-pink: #ec4899;
+  --party-cyan: #22d3ee;
+  background:
+    radial-gradient(ellipse 70% 50% at 15% 0%, color-mix(in srgb, var(--p) 42%, transparent), transparent 70%),
+    radial-gradient(ellipse 55% 42% at 88% 8%, rgba(236, 72, 153, 0.28), transparent 68%),
+    radial-gradient(ellipse 50% 40% at 50% 95%, rgba(251, 191, 36, 0.16), transparent 70%),
+    #080417;
+  background-attachment: fixed;
+  color: #f8f5ff;
+  min-height: 100dvh;
+}
+
+/* Ambient bokeh + stage lights + confetti layer */
+.party-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.party-beam {
+  position: absolute;
+  top: -20%;
+  width: 34vmax;
+  height: 110vmax;
+  opacity: 0.14;
+  filter: blur(42px);
+  transform-origin: top center;
+  mix-blend-mode: screen;
+}
+
+.party-beam.b1 {
+  left: -6%;
+  background: linear-gradient(180deg, var(--party-gold), transparent 75%);
+  animation: beamSwing1 11s ease-in-out infinite alternate;
+}
+
+.party-beam.b2 {
+  right: -6%;
+  background: linear-gradient(180deg, var(--party-pink), transparent 75%);
+  animation: beamSwing2 13s ease-in-out infinite alternate;
+}
+
+.party-beam.b3 {
+  left: 36%;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--p) 80%, #a855f7), transparent 72%);
+  opacity: 0.18;
+  animation: beamSwing1 16s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes beamSwing1 {
+  from { transform: rotate(-18deg); }
+  to { transform: rotate(12deg); }
+}
+
+@keyframes beamSwing2 {
+  from { transform: rotate(16deg); }
+  to { transform: rotate(-14deg); }
+}
+
+.party-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(55px);
+  opacity: 0.24;
+  animation: orbFloat 14s ease-in-out infinite alternate;
+}
+
+.party-orb.o1 { width: 260px; height: 260px; top: 14%; left: 6%; background: var(--party-pink); }
+.party-orb.o2 { width: 320px; height: 320px; top: 52%; right: 4%; background: var(--p); animation-delay: -4s; }
+.party-orb.o3 { width: 220px; height: 220px; bottom: 8%; left: 32%; background: var(--party-gold); opacity: 0.16; animation-delay: -7s; }
+
+@keyframes orbFloat {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(28px, -32px) scale(1.12); }
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -16px;
+  width: 7px;
+  height: 12px;
+  border-radius: 2px;
+  opacity: 0.72;
+  animation: confettiFall linear infinite;
+}
+
+.confetti-piece.round {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+@keyframes confettiFall {
+  0% {
+    transform: translateY(-20px) translateX(0) rotate(0deg);
+    opacity: 0;
+  }
+  10% { opacity: 0.75; }
+  90% { opacity: 0.6; }
+  100% {
+    transform: translateY(108vh) translateX(28px) rotate(520deg);
+    opacity: 0;
+  }
+}
+
+body.ev-party #events-root,
+body.ev-party #pass-root {
+  position: relative;
+  z-index: 1;
+}
+
+body.ev-party header {
+  background: rgba(10, 5, 28, 0.72);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+body.ev-party .brand {
+  color: #fff;
+}
+
+body.ev-party .brand img {
+  background: #fff;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+body.ev-party .brand small {
+  color: #d6cff2;
+}
+
+body.ev-party .btn {
+  background: linear-gradient(135deg, var(--p), var(--party-pink));
+  border-color: transparent;
+  box-shadow: 0 8px 26px color-mix(in srgb, var(--party-pink) 36%, transparent);
+}
+
+body.ev-party .btn:hover:not(:disabled) {
+  box-shadow: 0 12px 34px color-mix(in srgb, var(--party-pink) 50%, transparent);
+}
+
+body.ev-party .btn.alt {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+}
+
+body.ev-party .btn.alt:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+body.ev-party .tag {
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.18), rgba(236, 72, 153, 0.2));
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  box-shadow: 0 0 22px rgba(251, 191, 36, 0.16);
+}
+
+body.ev-party .hero {
+  padding: 44px 0 28px;
+  background: transparent;
+}
+
+body.ev-party .hero h1 {
+  background: linear-gradient(100deg, #ffffff 0%, #fde68a 48%, #f9a8d4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 12px 38px rgba(236, 72, 153, 0.18);
+}
+
+body.ev-party .hero p {
+  color: #ddd6f5;
+  font-size: 1.02rem;
+}
+
+body.ev-party .hero-poster-wrap {
+  position: relative;
+  border-radius: 22px;
+  padding: 4px;
+  background: linear-gradient(135deg, var(--party-gold), var(--party-pink), var(--p), var(--party-cyan));
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.52),
+    0 0 42px rgba(236, 72, 153, 0.28);
+}
+
+body.ev-party .hero-poster {
+  border: 0;
+  border-radius: 19px;
+  background: #12092b;
+  box-shadow: none;
+}
+
+body.ev-party .vibe-ribbon {
+  overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--p) 88%, #000), #db2777, #d97706, color-mix(in srgb, var(--p) 88%, #000));
+  color: #fff;
+  padding: 11px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  font-weight: 800;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 10px 30px rgba(219, 39, 119, 0.22);
+}
+
+body.ev-party .vibe-track {
+  display: flex;
+  gap: 36px;
+  width: max-content;
+  white-space: nowrap;
+  animation: spScroll 24s linear infinite;
+}
+
+body.ev-party .sponsors-band {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(10px);
+  margin: 0 0 28px;
+}
+
+body.ev-party .sponsors-label {
+  color: #fde68a;
+  border-left-color: var(--party-gold);
+}
+
+body.ev-party .sponsor-pill {
+  color: #fff;
+}
+
+body.ev-party .sponsor-pill img {
+  background: #fff;
+  padding: 5px 8px;
+  border-radius: 10px;
+  mix-blend-mode: normal;
+}
+
+body.ev-party .sec-head h2 {
+  color: #fff;
+  font-size: clamp(1.5rem, 3vw, 2.2rem);
+}
+
+body.ev-party .countdown-box {
+  margin: 14px 0;
+}
+
+body.ev-party .cd-cell {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 18px rgba(251, 191, 36, 0.08);
+}
+
+body.ev-party .cd-cell b {
+  color: #fde68a;
+  text-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
+}
+
+body.ev-party .cd-cell span {
+  color: #e2daf8;
+}
+
+body.ev-party .ev-card {
+  background: rgba(18, 10, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+}
+
+body.ev-party .ev-card:hover {
+  transform: translateY(-5px);
+  border-color: rgba(251, 191, 36, 0.55);
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.55),
+    0 0 28px rgba(236, 72, 153, 0.24);
+}
+
+body.ev-party .ev-poster {
+  background: radial-gradient(circle at center, rgba(168, 85, 247, 0.22), #0f0724);
+}
+
+body.ev-party .ev-body h3 {
+  color: #fff;
+}
+
+body.ev-party .ev-body p,
+body.ev-party .ev-meta {
+  color: #d6cff2;
+}
+
+body.ev-party .ev-meta a {
+  color: #fde68a !important;
+}
+
+body.ev-party .ev-foot {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+body.ev-party .ev-foot small {
+  color: #c7bee6 !important;
+}
+
+body.ev-party .price-big {
+  color: #fde68a;
+  font-size: 1.28rem;
+}
+
+body.ev-party .badge {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f3e8ff;
+}
+
+body.ev-party .badge.ok {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+body.ev-party .badge.danger {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+body.ev-party footer {
+  background: rgba(5, 2, 16, 0.88);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Keep booking checkout modal crisp white for effortless form & Razorpay readability */
+body.ev-party dialog {
+  background: #fff;
+  color: #10093f;
+}
+
+body.ev-party dialog .btn.alt {
+  background: #fff;
+  color: var(--p);
+  border: 1.5px solid var(--p);
+}
+
+body.ev-party dialog .tag {
+  background: #eee4fd;
+  color: var(--p);
+  border: 0;
+  box-shadow: none;
+}
+
+/* Festive digital pass card */
+body.ev-party .pass-card {
+  color: #10093f;
+  border: 2px solid rgba(251, 191, 36, 0.55);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 38px rgba(236, 72, 153, 0.25);
+}
+
+body.ev-party .pass-top {
+  background: linear-gradient(135deg, var(--p), var(--party-pink));
+}
+
+body.ev-party .pass-card .btn.alt {
+  background: #fff;
+  color: var(--p);
+  border: 1.5px solid var(--p);
+}
+
+body.ev-party .pass-card .badge.ok {
+  background: #d1fae5;
+  color: var(--ok);
+  border: 0;
+}
+
+body.ev-party .pass-card .badge.warn {
+  background: #fef3c7;
+  color: var(--warn);
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .party-beam,
+  .party-orb,
+  .confetti-piece,
+  .vibe-track,
+  .marquee-track {
+    animation: none !important;
+  }
+  .confetti-piece {
+    display: none;
+  }
+}

@@ -1,6 +1,6 @@
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=9";
-import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js?v=9";
+import { db } from "./events-config.js?v=10";
+import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js?v=10";
 
 const $ = (s) => document.querySelector(s);
 
@@ -101,6 +101,19 @@ async function downloadPassPng(booking, settings, qrDataUrl) {
     ]);
     if (setSnap.exists()) settings = { ...settings, ...setSnap.data() };
     document.documentElement.style.setProperty("--p", settings.color || "#5b10d6");
+    if (document.body.classList.contains("ev-party") && !document.querySelector(".party-bg")) {
+      const colors = ["#fbbf24", "#ec4899", "#a855f7", "#22d3ee"];
+      const confetti = Array.from({ length: 14 }, (_, i) => {
+        const left = (i * 7.1 + 2) % 96;
+        const dur = 9 + (i % 5) * 1.8;
+        const delay = -((i * 1.4) % 9);
+        return `<span class="confetti-piece${i % 2 ? " round" : ""}" style="left:${left.toFixed(1)}%;background:${colors[i % colors.length]};animation-duration:${dur.toFixed(1)}s;animation-delay:${delay.toFixed(1)}s"></span>`;
+      }).join("");
+      document.body.insertAdjacentHTML(
+        "afterbegin",
+        `<div class="party-bg" aria-hidden="true"><div class="party-beam b1"></div><div class="party-beam b2"></div><div class="party-orb o1"></div><div class="party-orb o2"></div>${confetti}</div>`
+      );
+    }
 
     if (!bSnap.exists()) {
       root.innerHTML = `<div class="pass-wrap"><div class="card"><h2>Pass Not Found</h2><p style="margin:10px 0">No booking found for ID: ${esc(bookingId)}</p><a class="btn" href="/">← Back to Events</a></div></div>`;
