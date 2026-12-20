@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=8";
+import { db } from "./events-config.js?v=9";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js?v=8";
+} from "./events-defaults.js?v=9";
 
 const $ = (s) => document.querySelector(s);
 
@@ -25,6 +25,7 @@ let sponsors = [...SAMPLE_SPONSORS];
 let activeEvent = null;
 let selectedSlotId = "";
 let cart = {};
+let customerDraft = { name: "", phone: "", email: "" };
 let appliedCoupon = null;
 let couponMsg = "";
 let couponErr = "";
@@ -38,7 +39,53 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+  toast._t = setTimeout(() => el.classList.remove("show"), 3400);
+}
+
+function showVerifyOverlay(message = "Verifying payment & generating QR Pass...") {
+  let el = $("#verify-overlay");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "verify-overlay";
+    el.className = "verify-overlay";
+    document.body.appendChild(el);
+  }
+  el.innerHTML = `
+    <div class="verify-card">
+      <div class="spinner"></div>
+      <h3 style="margin-bottom:6px">Please wait</h3>
+      <p style="font-size:.9rem;color:#524b78">${esc(message)}</p>
+      <p style="font-size:.76rem;color:#7a739c;margin-top:8px">Do not close or refresh this tab.</p>
+    </div>
+  `;
+}
+
+function hideVerifyOverlay() {
+  $("#verify-overlay")?.remove();
+}
+
+function getTierRemaining(tier) {
+  if (!tier || tier.soldOut === true) return 0;
+  return Math.max(0, Number(tier.capacity || 0) - Number(tier.sold || 0));
+}
+
+function getSlotRemaining(slot) {
+  if (!slot || slot.soldOut === true) return 0;
+  return Math.max(0, Number(slot.capacity || 0) - Number(slot.sold || 0));
+}
+
+function getEventRemaining(ev) {
+  if (!ev || ev.soldOut === true || ev.active === false) return 0;
+  const tiers = ev.tiers || [];
+  const slots = ev.slots || [];
+  const tierSeats = tiers.reduce((acc, t) => acc + getTierRemaining(t), 0);
+  if (!slots.length) return tierSeats;
+  const slotSeats = slots.reduce((acc, sl) => acc + getSlotRemaining(sl), 0);
+  return Math.min(tierSeats, slotSeats);
+}
+
+function safeHref(url) {
+  return /^https?:\/\//i.test(String(url || "").trim()) ? String(url).trim() : "";
 }
 
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -127,13 +174,16 @@ function renderSite() {
 
   const waDigits = (S.whatsapp || "").replace(/\D/g, "");
   const featured = events.find((e) => e.featured) || events[0];
+  const featuredLeft = featured ? getEventRemaining(featured) : 0;
+
   const spHtml = sponsors
     .map((sp) => {
       const inner = `${
         sp.logo ? `<img src="${esc(resolveImg(sp.logo, { thumb: true }))}" alt="${esc(sp.name)}">` : ""
       }<span>${esc(sp.name)}</span>`;
-      return /^https?:\/\//i.test(sp.link || "")
-        ? `<a class="sponsor-pill" href="${esc(sp.link)}" target="_blank" rel="noopener">${inner}</a>`
+      const href = safeHref(sp.link);
+      return href
+        ? `<a class="sponsor-pill" href="${esc(href)}" target="_blank" rel="noopener">${inner}</a>`
         : `<span class="sponsor-pill">${inner}</span>`;
     })
     .join("");
@@ -162,7 +212,9 @@ function renderSite() {
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
             ${
               featured
-                ? `<button class="btn" data-book="${esc(featured.id)}">Book Passes Now →</button>`
+                ? `<button class="btn" data-book="${esc(featured.id)}" ${
+                    featuredLeft <= 0 ? "disabled" : ""
+                  }>${featuredLeft > 0 ? "Book Passes Now →" : "Sold Out"}</button>`
                 : ""
             }
             <a class="btn alt" href="#events-list">Explore Events</a>
@@ -210,21 +262,10 @@ function renderSite() {
                   const minPrice = tiers.length
                     ? Math.min(...tiers.map((t) => Number(t.price || 0)))
                     : 0;
-                  const tierSeats = tiers.reduce(
-                    (acc, t) => acc + Math.max(0, Number(t.capacity || 0) - Number(t.sold || 0)),
-                    0
-                  );
-                  const seatsLeft = slots.length
-                    ? Math.min(
-                        tierSeats,
-                        slots.reduce(
-                          (acc, sl) => acc + Math.max(0, Number(sl.capacity || 0) - Number(sl.sold || 0)),
-                          0
-                        )
-                      )
-                    : tierSeats;
+                  const seatsLeft = getEventRemaining(ev);
+                  const mapUrl = safeHref(ev.mapLink);
 
-                  return `<article class="ev-card">
+                  return `<article class="ev-card ${seatsLeft <= 0 ? "is-soldout" : ""}">
                     <img class="ev-poster" src="${esc(resolveImg(ev.image))}" alt="${esc(ev.title)}" loading="lazy" />
                     <div class="ev-body">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -238,9 +279,9 @@ function renderSite() {
                       <div class="ev-meta">
                         <span>📅 ${esc(ev.date || "TBA")} · 🕒 ${esc(ev.time || "")}</span>
                         <span>📍 ${esc(ev.venue || "")}${
-                    /^https?:\/\//i.test(ev.mapLink || "")
+                    mapUrl
                       ? ` · <a href="${esc(
-                          ev.mapLink
+                          mapUrl
                         )}" target="_blank" rel="noopener" style="color:var(--p);font-weight:700">Map ↗</a>`
                       : ""
                   }</span>
@@ -304,6 +345,8 @@ function renderBookingModal() {
 
   const tiers = activeEvent.tiers || [];
   const slots = activeEvent.slots || [];
+  const eventLeft = getEventRemaining(activeEvent);
+  const mapUrl = safeHref(activeEvent.mapLink);
   const calc = computeBreakdown({ tiers, cart, coupon: appliedCoupon, settings: S });
 
   modal.innerHTML = `
@@ -314,15 +357,21 @@ function renderBookingModal() {
   )}</span>
         <h2 style="font-size:1.28rem">${esc(activeEvent.title)}</h2>
         <small style="color:#524b78">📍 ${esc(activeEvent.venue)} ${
-    /^https?:\/\//i.test(activeEvent.mapLink || "")
+    mapUrl
       ? `<a href="${esc(
-          activeEvent.mapLink
+          mapUrl
         )}" target="_blank" rel="noopener" style="color:var(--p);font-weight:700;margin-left:6px">Map ↗</a>`
       : ""
   }</small>
       </div>
       <button class="btn alt sm" type="button" data-act="close-modal">✕</button>
     </div>
+
+    ${
+      eventLeft <= 0
+        ? `<div class="msg-err" style="margin-bottom:12px"><b>Sold Out:</b> Booking is currently closed for this event.</div>`
+        : ""
+    }
 
     ${
       activeEvent.description
@@ -339,7 +388,7 @@ function renderBookingModal() {
              ${slots
                .map((sl) => {
                  const sid = sl.id || sl.label;
-                 const left = Math.max(0, Number(sl.capacity || 0) - Number(sl.sold || 0));
+                 const left = getSlotRemaining(sl);
                  const isSel = selectedSlotId === sid;
                  return `<button type="button" class="slot-pill ${isSel ? "active" : ""}" data-pick-slot="${esc(
                    sid
@@ -357,17 +406,22 @@ function renderBookingModal() {
     ${tiers
       .map((t) => {
         const id = t.id || t.name;
-        const left = Math.max(0, Number(t.capacity || 0) - Number(t.sold || 0));
-        const q = Number(cart[id] || 0);
-        return `<div class="tier-row">
+        const left = getTierRemaining(t);
+        const q = Math.min(Number(cart[id] || 0), left);
+        cart[id] = q;
+        return `<div class="tier-row ${left <= 0 ? "is-soldout" : ""}">
           <div>
-            <b>${esc(t.name)}</b>
-            <div style="font-size:.82rem;color:#524b78">₹${Number(t.price || 0)} · ${left} available</div>
+            <b>${esc(t.name)}</b> ${left <= 0 ? '<span class="badge danger" style="margin-left:6px">Sold Out</span>' : ""}
+            <div style="font-size:.82rem;color:#524b78">₹${Number(t.price || 0)} · ${
+          left > 0 ? `${left} available` : "Unavailable"
+        }</div>
           </div>
           <div class="qty-box">
             <button type="button" class="qty-btn" data-qty="${esc(id)}:-1" ${q <= 0 ? "disabled" : ""}>−</button>
             <b style="min-width:20px;text-align:center">${q}</b>
-            <button type="button" class="qty-btn" data-qty="${esc(id)}:1" ${q >= left ? "disabled" : ""}>+</button>
+            <button type="button" class="qty-btn" data-qty="${esc(id)}:1" ${
+          q >= left || q >= 25 ? "disabled" : ""
+        }>+</button>
           </div>
         </div>`;
       })
@@ -404,13 +458,25 @@ function renderBookingModal() {
 
     <form id="checkout-form">
       <h3 style="font-size:.95rem;margin-bottom:8px">${slots.length ? "3." : "2."} Attendee Details (Required for QR Pass)</h3>
-      <label>Full Name<input name="name" required placeholder="Enter your full name" /></label>
-      <label>WhatsApp / Phone Number<input name="phone" type="tel" required placeholder="+91 98765 43210" /></label>
-      <label>Email Address<input name="email" type="email" required placeholder="you@example.com" /></label>
+      <label>Full Name<input name="name" data-draft="name" required maxlength="100" value="${esc(
+        customerDraft.name
+      )}" placeholder="Enter your full name" /></label>
+      <label>WhatsApp / Phone Number<input name="phone" data-draft="phone" type="tel" required maxlength="20" value="${esc(
+        customerDraft.phone
+      )}" placeholder="+91 98765 43210" /></label>
+      <label>Email Address<input name="email" data-draft="email" type="email" required maxlength="120" value="${esc(
+        customerDraft.email
+      )}" placeholder="you@example.com" /></label>
       ${bookingErr ? `<div class="msg-err">${esc(bookingErr)}</div>` : ""}
       <button class="btn" type="submit" style="width:100%" ${
-        paying || calc.totalTickets === 0 ? "disabled" : ""
-      }>${paying ? "Opening Razorpay..." : `Pay ₹${calc.total.toFixed(2)} & Get QR Pass →`}</button>
+        paying || eventLeft <= 0 || calc.totalTickets === 0 ? "disabled" : ""
+      }>${
+    eventLeft <= 0
+      ? "Sold Out"
+      : paying
+      ? "Opening Razorpay..."
+      : `Pay ₹${calc.total.toFixed(2)} & Get QR Pass →`
+  }</button>
     </form>
   `;
 
@@ -467,6 +533,13 @@ async function applyCoupon(codeRaw) {
   renderBookingModal();
 }
 
+document.addEventListener("input", (e) => {
+  const key = e.target?.dataset?.draft;
+  if (key && key in customerDraft) {
+    customerDraft[key] = e.target.value;
+  }
+});
+
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-book],[data-qty],[data-act],[data-pick-slot]");
   if (!b) return;
@@ -481,15 +554,14 @@ document.addEventListener("click", (e) => {
     bookingErr = "";
     selectedSlotId = "";
     if (activeEvent?.slots?.length) {
-      const firstOpen = activeEvent.slots.find(
-        (sl) => Number(sl.capacity || 0) - Number(sl.sold || 0) > 0
-      );
+      const firstOpen = activeEvent.slots.find((sl) => getSlotRemaining(sl) > 0);
       selectedSlotId = firstOpen ? firstOpen.id || firstOpen.label : "";
     }
-    if (activeEvent?.tiers?.length) {
-      const firstId = activeEvent.tiers[0].id || activeEvent.tiers[0].name;
-      const left = Number(activeEvent.tiers[0].capacity || 0) - Number(activeEvent.tiers[0].sold || 0);
-      if (left > 0) cart[firstId] = 1;
+    if (activeEvent?.tiers?.length && getEventRemaining(activeEvent) > 0) {
+      const firstOpenTier = activeEvent.tiers.find((t) => getTierRemaining(t) > 0);
+      if (firstOpenTier) {
+        cart[firstOpenTier.id || firstOpenTier.name] = 1;
+      }
     }
     renderBookingModal();
     return;
@@ -503,7 +575,9 @@ document.addEventListener("click", (e) => {
 
   if (d.qty) {
     const [tierId, delta] = d.qty.split(":");
-    cart[tierId] = Math.max(0, Number(cart[tierId] || 0) + Number(delta));
+    const tier = (activeEvent?.tiers || []).find((t) => (t.id || t.name) === tierId);
+    const maxAllowed = Math.min(25, getTierRemaining(tier));
+    cart[tierId] = Math.min(maxAllowed, Math.max(0, Number(cart[tierId] || 0) + Number(delta)));
     renderBookingModal();
     return;
   }
@@ -537,10 +611,21 @@ document.addEventListener("submit", async (e) => {
 
   const fd = new FormData(e.target);
   const customer = {
-    name: fd.get("name")?.toString().trim(),
-    phone: fd.get("phone")?.toString().trim(),
-    email: fd.get("email")?.toString().trim()
+    name: fd.get("name")?.toString().trim() || "",
+    phone: fd.get("phone")?.toString().trim() || "",
+    email: fd.get("email")?.toString().trim() || ""
   };
+  customerDraft = { ...customer };
+
+  if (getEventRemaining(activeEvent) <= 0) {
+    bookingErr = "Sorry, this event is sold out.";
+    return renderBookingModal();
+  }
+
+  if (activeEvent.slots?.length && !selectedSlotId) {
+    bookingErr = "Please select an available day/time slot.";
+    return renderBookingModal();
+  }
 
   const apiBase = (S.vercelApiUrl || DEFAULT_EVENT_SETTINGS.vercelApiUrl || "")
     .trim()
@@ -553,6 +638,11 @@ document.addEventListener("submit", async (e) => {
   const items = Object.entries(cart)
     .filter(([, qty]) => qty > 0)
     .map(([tierId, qty]) => ({ tierId, qty }));
+
+  if (!items.length) {
+    bookingErr = "Please select at least 1 pass.";
+    return renderBookingModal();
+  }
 
   paying = true;
   bookingErr = "";
@@ -573,6 +663,9 @@ document.addEventListener("submit", async (e) => {
     const orderData = await orderRes.json();
     if (!orderRes.ok) throw new Error(orderData.error || "Could not create Razorpay order");
 
+    if (!window.Razorpay) throw new Error("Razorpay SDK failed to load. Please refresh and try again.");
+
+    let paymentCompleted = false;
     const options = {
       key: orderData.keyId || S.razorpayKeyId,
       amount: orderData.amount,
@@ -583,41 +676,62 @@ document.addEventListener("submit", async (e) => {
       prefill: { name: customer.name, email: customer.email, contact: customer.phone },
       theme: { color: S.color || "#5b10d6" },
       handler: async (rzpResp) => {
-        toast("Verifying payment & generating QR Pass...");
-        const verRes = await fetch(`${apiBase}/api/verify-payment`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...rzpResp,
-            eventId: activeEvent.id,
-            slotId: selectedSlotId,
-            items,
-            couponCode: appliedCoupon?.code || "",
-            customer
-          })
-        });
-        const verData = await verRes.json();
-        if (!verRes.ok || !verData.bookingId) {
-          bookingErr = verData.error || "Payment verification failed";
+        paymentCompleted = true;
+        showVerifyOverlay("Verifying payment & generating your QR Pass...");
+        try {
+          const verRes = await fetch(`${apiBase}/api/verify-payment`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...rzpResp,
+              eventId: activeEvent.id,
+              slotId: selectedSlotId,
+              items,
+              couponCode: appliedCoupon?.code || "",
+              customer
+            })
+          });
+          const verData = await verRes.json();
+          if (!verRes.ok || !verData.bookingId) {
+            throw new Error(verData.error || "Payment verification failed");
+          }
+          try {
+            localStorage.removeItem(EV_CACHE_KEY);
+          } catch {}
+          location.href = `/pass?id=${encodeURIComponent(verData.bookingId)}`;
+        } catch (verErr) {
+          hideVerifyOverlay();
+          bookingErr = verErr.message || "Payment verification failed. Contact support with your payment ID.";
           paying = false;
           renderBookingModal();
-          return;
         }
-        try {
-          localStorage.removeItem(EV_CACHE_KEY);
-        } catch {}
-        location.href = `/pass?id=${encodeURIComponent(verData.bookingId)}`;
       },
       modal: {
         ondismiss: () => {
-          paying = false;
-          renderBookingModal();
+          if (!paymentCompleted) {
+            paying = false;
+            bookingErr = "Payment was cancelled. You can try again whenever ready.";
+            renderBookingModal();
+          }
         }
       }
     };
 
-    if (!window.Razorpay) throw new Error("Razorpay SDK failed to load");
     const rzp = new window.Razorpay(options);
+    rzp.on("payment.failed", (resp) => {
+      paymentCompleted = false;
+      const reason = resp?.error?.description || resp?.error?.reason || "Payment failed";
+      toast(`Payment failed: ${reason}`);
+      bookingErr = `Payment failed: ${reason}. Please try again.`;
+      paying = false;
+      renderBookingModal();
+    });
+
+    // CRITICAL FIX: Close native <dialog> before opening Razorpay Checkout so the top-layer
+    // dialog never sits ON TOP of Razorpay's payment popup!
+    const modal = $("#book-modal");
+    if (modal && modal.open) modal.close();
+
     rzp.open();
   } catch (err) {
     bookingErr = err.message || "Payment initialization failed";

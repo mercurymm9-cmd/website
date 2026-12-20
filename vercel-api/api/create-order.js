@@ -1,19 +1,16 @@
-import { getDb, getRazorpay, setCors, calculateOrder } from "./_lib.js";
+import { getDb, getRazorpay, setCors, sanitizeCustomer, calculateOrder } from "./_lib.js";
 
 export default async function handler(req, res) {
-  setCors(res);
+  setCors(res, req);
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   try {
     const db = getDb();
     const rzp = getRazorpay();
-    const { eventId, slotId, items, couponCode, customer } = req.body || {};
+    const { eventId, slotId, items, couponCode, customer: rawCustomer } = req.body || {};
 
-    if (!customer?.name || !customer?.phone || !customer?.email) {
-      return res.status(400).json({ error: "Customer name, phone, and email are required" });
-    }
-
+    const customer = sanitizeCustomer(rawCustomer);
     const calc = await calculateOrder(db, { eventId, slotId, items, couponCode });
     const amountPaise = Math.max(100, Math.round(calc.breakdown.total * 100));
 
@@ -22,7 +19,8 @@ export default async function handler(req, res) {
       currency: "INR",
       receipt: `mmm_${Date.now()}`,
       notes: {
-        eventId,
+        eventId: calc.eventId,
+        slotId: calc.selectedSlot ? calc.selectedSlot.id || calc.selectedSlot.label : "",
         couponCode: calc.appliedCoupon?.code || "",
         customerEmail: customer.email
       }

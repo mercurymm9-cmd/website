@@ -1,6 +1,6 @@
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=8";
-import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js?v=8";
+import { db } from "./events-config.js?v=9";
+import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js?v=9";
 
 const $ = (s) => document.querySelector(s);
 
@@ -14,6 +14,7 @@ function toast(msg) {
 }
 
 function makeQrDataUrl(text) {
+  if (!window.qrcode) return "";
   const qr = window.qrcode(0, "M");
   qr.addData(text);
   qr.make();
@@ -23,7 +24,7 @@ function makeQrDataUrl(text) {
 async function downloadPassPng(booking, settings, qrDataUrl) {
   const canvas = document.createElement("canvas");
   canvas.width = 720;
-  canvas.height = 980;
+  canvas.height = 1020;
   const ctx = canvas.getContext("2d");
 
   ctx.fillStyle = "#ffffff";
@@ -36,35 +37,45 @@ async function downloadPassPng(booking, settings, qrDataUrl) {
   ctx.font = "bold 28px sans-serif";
   ctx.fillText(settings.brandName || "Mercury Events", 40, 68);
   ctx.font = "bold 36px sans-serif";
-  ctx.fillText(booking.eventTitle || "Event Pass", 40, 126);
+  ctx.fillText(String(booking.eventTitle || "Event Pass").slice(0, 32), 40, 126);
   ctx.font = "20px sans-serif";
   ctx.fillText(`${booking.eventDate || ""} · ${booking.eventTime || ""}`, 40, 162);
 
   ctx.fillStyle = "#10093f";
   ctx.font = "bold 26px sans-serif";
-  ctx.fillText(`Attendee: ${booking.customer?.name || ""}`, 40, 250);
+  ctx.fillText(`Attendee: ${booking.customer?.name || ""}`, 40, 248);
   ctx.font = "22px sans-serif";
   ctx.fillStyle = "#4b4470";
-  ctx.fillText(`Phone: ${booking.customer?.phone || ""}`, 40, 290);
-  ctx.fillText(`Email: ${booking.customer?.email || ""}`, 40, 325);
-  ctx.fillText(`Venue: ${booking.eventVenue || ""}`, 40, 360);
+  ctx.fillText(`Phone: ${booking.customer?.phone || ""}`, 40, 286);
+  ctx.fillText(`Email: ${booking.customer?.email || ""}`, 40, 322);
+  ctx.fillText(`Venue: ${booking.eventVenue || ""}`, 40, 358);
+  let y = 394;
+  if (booking.slotLabel) {
+    ctx.fillText(`Slot: ${booking.slotLabel}`, 40, y);
+    y += 36;
+  }
 
   const itemsText = (booking.items || []).map((i) => `${i.name} x${i.qty}`).join(", ");
   ctx.fillStyle = "#10093f";
   ctx.font = "bold 22px sans-serif";
-  ctx.fillText(`Passes: ${itemsText} (${booking.totalTickets} total)`, 40, 412);
-  ctx.fillText(`Pass Code: ${booking.passCode}`, 40, 450);
+  ctx.fillText(`Passes: ${itemsText} (${booking.totalTickets} total)`, 40, y + 12);
+  ctx.fillText(`Pass Code: ${booking.passCode}`, 40, y + 50);
 
-  const qrImg = new Image();
-  qrImg.src = qrDataUrl;
-  await new Promise((r) => (qrImg.onload = r));
-  ctx.drawImage(qrImg, 210, 500, 300, 300);
+  if (qrDataUrl) {
+    const qrImg = new Image();
+    qrImg.src = qrDataUrl;
+    await new Promise((resolve) => {
+      qrImg.onload = resolve;
+      qrImg.onerror = resolve;
+    });
+    ctx.drawImage(qrImg, 210, y + 90, 300, 300);
+  }
 
   ctx.fillStyle = "#5b5480";
   ctx.font = "18px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("Scan this QR code at the entry gate", 360, 845);
-  ctx.fillText(`Paid ₹${Number(booking.breakdown?.total || 0).toFixed(2)} · ID: ${booking.id}`, 360, 880);
+  ctx.fillText("Scan this QR code at the entry gate", 360, y + 435);
+  ctx.fillText(`Paid ₹${Number(booking.breakdown?.total || 0).toFixed(2)} · Ref: ${booking.razorpayPaymentId || booking.id}`, 360, y + 470);
 
   const a = document.createElement("a");
   a.href = canvas.toDataURL("image/png");
@@ -74,7 +85,7 @@ async function downloadPassPng(booking, settings, qrDataUrl) {
 
 (async () => {
   const params = new URLSearchParams(location.search);
-  const bookingId = params.get("id");
+  const bookingId = (params.get("id") || "").trim();
   const root = $("#pass-root");
 
   if (!bookingId) {
@@ -132,9 +143,18 @@ async function downloadPassPng(booking, settings, qrDataUrl) {
             <p><b>Paid:</b> ₹${Number(booking.breakdown?.total || 0).toFixed(2)} ${
       booking.couponCode ? `(Coupon: ${esc(booking.couponCode)})` : ""
     }</p>
+            ${
+              booking.razorpayPaymentId
+                ? `<p style="font-size:.82rem;color:#524b78"><b>Payment ID:</b> ${esc(booking.razorpayPaymentId)}</p>`
+                : ""
+            }
 
             <div class="pass-qr">
-              <img src="${qrDataUrl}" alt="QR Pass" style="width:200px;height:200px" />
+              ${
+                qrDataUrl
+                  ? `<img src="${qrDataUrl}" alt="QR Pass" style="width:200px;height:200px" />`
+                  : `<p style="color:#dc2626;font-size:.85rem">QR library failed to load. Show Pass Code <b>${esc(booking.passCode)}</b> at gate.</p>`
+              }
               <small style="color:#524b78">Present this QR code at the event gate</small>
             </div>
 
@@ -150,8 +170,12 @@ async function downloadPassPng(booking, settings, qrDataUrl) {
 
     $("#dl-pass").onclick = () => downloadPassPng(booking, settings, qrDataUrl);
     $("#copy-link").onclick = async () => {
-      await navigator.clipboard.writeText(passUrl);
-      toast("Pass URL copied!");
+      try {
+        await navigator.clipboard.writeText(passUrl);
+        toast("Pass URL copied!");
+      } catch {
+        toast("Copy failed — copy the address bar URL manually.");
+      }
     };
   } catch (err) {
     root.innerHTML = `<div class="pass-wrap"><div class="card"><h2>Error loading pass</h2><p>${esc(

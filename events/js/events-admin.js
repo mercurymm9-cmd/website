@@ -15,8 +15,8 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=8";
-import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=8";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=9";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=9";
 
 const $ = (s) => document.querySelector(s);
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -34,6 +34,7 @@ let editCoupon = null;
 let editSponsor = null;
 let searchBooking = "";
 let filterEventId = "ALL";
+let scannerEventId = "ALL";
 let scanResult = null;
 let eventFormErr = "";
 let eventFormOk = "";
@@ -243,8 +244,9 @@ function renderEventsTab() {
     image: "assets/event-default.jpg",
     active: true,
     featured: false,
+    soldOut: false,
     slots: [],
-    tiers: [{ id: "general", name: "General Entry", price: 499, capacity: 100, sold: 0 }]
+    tiers: [{ id: "general", name: "General Entry", price: 499, capacity: 100, sold: 0, soldOut: false }]
   };
 
   return `
@@ -280,6 +282,9 @@ function renderEventsTab() {
         <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="featured" ${
           ev.featured ? "checked" : ""
         } style="width:auto" /> Featured in Hero</label>
+        <label style="display:flex;align-items:center;gap:8px;color:var(--danger)"><input type="checkbox" name="soldOut" ${
+          ev.soldOut ? "checked" : ""
+        } style="width:auto" /> Mark Entire Event as Sold Out</label>
       </div>
 
       <h3 style="margin:16px 0 6px">Day & Time Slots (Optional — for multi-day or multi-slot events)</h3>
@@ -292,6 +297,7 @@ function renderEventsTab() {
               <input placeholder="Time (8 PM - 1 AM)" class="s-time" value="${esc(sl.time || "")}" style="flex:1;min-width:110px" />
               <input type="number" min="1" placeholder="Capacity" class="s-cap" value="${esc(sl.capacity || 100)}" style="flex:1;min-width:85px" required />
               <input type="number" min="0" placeholder="Sold" class="s-sold" value="${esc(sl.sold || 0)}" style="flex:1;min-width:75px" />
+              <label class="soldout-flag"><input type="checkbox" class="s-soldout" ${sl.soldOut ? "checked" : ""} />Sold Out</label>
               <button type="button" class="btn sm danger" data-rm-slot="${idx}">✕</button>
             </div>`
           )
@@ -308,6 +314,7 @@ function renderEventsTab() {
               <input type="number" min="0" placeholder="Price ₹" class="t-price" value="${esc(t.price)}" style="flex:1;min-width:90px" required />
               <input type="number" min="1" placeholder="Capacity" class="t-cap" value="${esc(t.capacity)}" style="flex:1;min-width:90px" required />
               <input type="number" min="0" placeholder="Sold" class="t-sold" value="${esc(t.sold || 0)}" style="flex:1;min-width:80px" />
+              <label class="soldout-flag"><input type="checkbox" class="t-soldout" ${t.soldOut ? "checked" : ""} />Sold Out</label>
               <button type="button" class="btn sm danger" data-rm-tier="${idx}">✕</button>
             </div>`
           )
@@ -335,15 +342,25 @@ function renderEventsTab() {
                         : ""
                     }
                     <div>
-                      <b>${esc(e.title)}</b> <span class="badge ${e.active !== false ? "ok" : "danger"}">${
+                      <b>${esc(e.title)}</b>
+                      <span class="badge ${e.active !== false ? "ok" : "danger"}">${
                   e.active !== false ? "Active" : "Hidden"
                 }</span>
+                      ${e.soldOut ? '<span class="badge danger">Sold Out</span>' : ""}
+                      ${e.featured ? '<span class="badge">Hero</span>' : ""}
                       <div style="font-size:.82rem;color:#524b78">${esc(e.date)} · ${esc(e.venue)} · ${
                   (e.tiers || []).length
-                } tier(s)</div>
+                } tier(s) · Sold: ${(e.tiers || []).reduce((a, t) => a + Number(t.sold || 0), 0)}/${(e.tiers || []).reduce((a, t) => a + Number(t.capacity || 0), 0)}</div>
                     </div>
                   </div>
-                  <div style="display:flex;gap:6px">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button class="btn sm alt" data-toggle-soldout="${esc(e.id)}">${
+                  e.soldOut ? "Reopen Sales" : "Mark Sold Out"
+                }</button>
+                    <button class="btn sm alt" data-toggle-active="${esc(e.id)}">${
+                  e.active !== false ? "Hide" : "Show"
+                }</button>
+                    <button class="btn sm alt" data-dup-ev="${esc(e.id)}">Duplicate</button>
                     <button class="btn sm" data-edit-ev="${esc(e.id)}">Edit</button>
                     <button class="btn sm danger" data-del-ev="${esc(e.id)}">Delete</button>
                   </div>
@@ -422,18 +439,25 @@ function renderCouponsTab() {
               .map((cp) => {
                 const matched = bookings.filter((b) => b.status === "paid" && b.couponCode === cp.id);
                 const scanned = matched.filter((b) => b.checkedIn).length;
+                const expired = cp.expiryDate && new Date(cp.expiryDate) < new Date();
                 return `<div class="row-item">
                   <div>
                     <b>${esc(cp.id)}</b> · ${esc(cp.influencerName)} (${
                   cp.discountType === "flat" ? `₹${cp.discountValue} OFF` : `${cp.discountValue}% OFF`
                 })
+                    <span class="badge ${cp.active !== false && !expired ? "ok" : "danger"}">${
+                  expired ? "Expired" : cp.active !== false ? "Active" : "Paused"
+                }</span>
                     <div style="font-size:.82rem;color:#524b78">
-                      Bookings: <b>${matched.length}</b> · Scanned Attended: <b>${scanned}</b> · Commission: <b>${
+                      Bookings: <b>${matched.length}</b> · Uses: <b>${Number(cp.usedCount || 0)}/${Number(cp.maxUses || "∞")}</b> · Scanned Attended: <b>${scanned}</b> · Commission: <b>${
                   cp.commissionPct || 0
                 }%</b>
                     </div>
                   </div>
-                  <div style="display:flex;gap:6px">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button class="btn sm alt" data-toggle-cp="${esc(cp.id)}">${
+                  cp.active !== false ? "Pause" : "Activate"
+                }</button>
                     <button class="btn sm" data-edit-cp="${esc(cp.id)}">Edit</button>
                     <button class="btn sm danger" data-del-cp="${esc(cp.id)}">Delete</button>
                   </div>
@@ -535,9 +559,11 @@ function renderBookingsTab() {
                   b.checkedIn ? "Checked-In" : "Paid"
                 }</span>
                     <div style="font-size:.82rem;color:#524b78">
-                      ${esc(b.eventTitle)} · ${b.totalTickets} Pass(es) · ₹${Number(
+                      ${esc(b.eventTitle)}${b.slotLabel ? ` · ${esc(b.slotLabel)}` : ""} · ${b.totalTickets} Pass(es) · ₹${Number(
                   b.breakdown?.total || 0
-                ).toFixed(2)} ${b.couponCode ? `· Coupon: <b>${esc(b.couponCode)}</b>` : ""}
+                ).toFixed(2)} ${b.couponCode ? `· Coupon: <b>${esc(b.couponCode)}</b>` : ""}${
+                  b.razorpayPaymentId ? ` · Pay ID: <b>${esc(b.razorpayPaymentId)}</b>` : ""
+                }
                     </div>
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -545,6 +571,7 @@ function renderBookingsTab() {
                     <button class="btn sm" data-checkin-id="${esc(b.id)}">${
                   b.checkedIn ? "Undo Check-In" : "Mark Checked-In"
                 }</button>
+                    <button class="btn sm danger" data-del-bk="${esc(b.id)}">Delete</button>
                   </div>
                 </div>`
               )
@@ -562,6 +589,19 @@ function renderScannerTab() {
       <p style="color:#524b78;font-size:.88rem;margin-bottom:12px">
         Scan the customer's QR code with your phone camera or enter their Pass Code (e.g. <b>MMM-A1B2C3</b>).
       </p>
+      <label style="max-width:340px;margin-bottom:12px">Verify Only For Event (Optional)
+        <select id="scanner-event-filter">
+          <option value="ALL" ${scannerEventId === "ALL" ? "selected" : ""}>All Events</option>
+          ${events
+            .map(
+              (e) =>
+                `<option value="${esc(e.id)}" ${scannerEventId === e.id ? "selected" : ""}>${esc(
+                  e.title
+                )}</option>`
+            )
+            .join("")}
+        </select>
+      </label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
         <button class="btn sm" data-act="start-cam">Start Camera Scanner</button>
         <button class="btn alt sm" data-act="stop-cam">Stop Camera</button>
@@ -692,6 +732,14 @@ async function verifyAndCheckIn(rawText) {
     scanResult = { ok: false, title: "UNPAID BOOKING ❌", message: `Booking status: ${found.status}` };
     return renderAdmin();
   }
+  if (scannerEventId !== "ALL" && found.eventId !== scannerEventId) {
+    scanResult = {
+      ok: false,
+      title: "WRONG EVENT PASS ⚠️",
+      message: `This pass is for "${found.eventTitle}", not the selected gate event.`
+    };
+    return renderAdmin();
+  }
   if (found.checkedIn) {
     scanResult = {
       ok: false,
@@ -706,10 +754,13 @@ async function verifyAndCheckIn(rawText) {
     checkedInAt: serverTimestamp()
   });
   found.checkedIn = true;
+  const tierSummary = (found.items || []).map((i) => `${i.name} ×${i.qty}`).join(", ");
   scanResult = {
     ok: true,
     title: "VALID PASS — ENTRY GRANTED ✅",
-    message: `${found.customer?.name} · ${found.totalTickets} Pass(es) · ${found.eventTitle} (${found.passCode})`
+    message: `${found.customer?.name} · ${found.totalTickets} Pass(es) [${tierSummary}] · ${found.eventTitle}${
+      found.slotLabel ? ` (${found.slotLabel})` : ""
+    } · ${found.passCode}`
   };
   toast("Checked-In successfully!");
   renderAdmin();
@@ -753,8 +804,9 @@ async function handleSaveEvent(f) {
           label,
           date: row.querySelector(".s-date").value || date,
           time: row.querySelector(".s-time").value.trim(),
-          capacity: Number(row.querySelector(".s-cap").value || 0),
-          sold: Number(row.querySelector(".s-sold").value || 0)
+          capacity: Math.max(0, Number(row.querySelector(".s-cap").value || 0)),
+          sold: Math.max(0, Number(row.querySelector(".s-sold").value || 0)),
+          soldOut: Boolean(row.querySelector(".s-soldout")?.checked)
         };
       })
       .filter((s) => s.label);
@@ -765,9 +817,10 @@ async function handleSaveEvent(f) {
         return {
           id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `tier-${idx}`,
           name,
-          price: Number(row.querySelector(".t-price").value || 0),
-          capacity: Number(row.querySelector(".t-cap").value || 0),
-          sold: Number(row.querySelector(".t-sold").value || 0)
+          price: Math.max(0, Number(row.querySelector(".t-price").value || 0)),
+          capacity: Math.max(0, Number(row.querySelector(".t-cap").value || 0)),
+          sold: Math.max(0, Number(row.querySelector(".t-sold").value || 0)),
+          soldOut: Boolean(row.querySelector(".t-soldout")?.checked)
         };
       })
       .filter((t) => t.name);
@@ -792,6 +845,7 @@ async function handleSaveEvent(f) {
       image: (fd.get("image") || "").toString().trim(),
       active: Boolean(f.querySelector('[name="active"]')?.checked),
       featured: Boolean(f.querySelector('[name="featured"]')?.checked),
+      soldOut: Boolean(f.querySelector('[name="soldOut"]')?.checked),
       slots,
       tiers
     };
@@ -867,6 +921,7 @@ document.addEventListener("click", async (e) => {
           <input placeholder="Time (8 PM - 1 AM)" class="s-time" style="flex:1;min-width:110px" />
           <input type="number" min="1" placeholder="Capacity" class="s-cap" value="100" style="flex:1;min-width:85px" required />
           <input type="number" min="0" placeholder="Sold" class="s-sold" value="0" style="flex:1;min-width:75px" />
+          <label class="soldout-flag"><input type="checkbox" class="s-soldout" />Sold Out</label>
           <button type="button" class="btn sm danger" data-rm-slot="${idx}">✕</button>
         </div>`
       );
@@ -886,6 +941,7 @@ document.addEventListener("click", async (e) => {
           <input type="number" min="0" placeholder="Price ₹" class="t-price" style="flex:1;min-width:90px" required />
           <input type="number" min="1" placeholder="Capacity" class="t-cap" style="flex:1;min-width:90px" required />
           <input type="number" min="0" placeholder="Sold" class="t-sold" value="0" style="flex:1;min-width:80px" />
+          <label class="soldout-flag"><input type="checkbox" class="t-soldout" />Sold Out</label>
           <button type="button" class="btn sm danger" data-rm-tier="${idx}">✕</button>
         </div>`
       );
@@ -903,6 +959,45 @@ document.addEventListener("click", async (e) => {
     if (d.act === "save-event") {
       await handleSaveEvent(b.closest("form"));
       return;
+    }
+    if (d.toggleSoldout) {
+      const ev = events.find((x) => x.id === d.toggleSoldout);
+      if (!ev) return;
+      const next = !ev.soldOut;
+      await updateDoc(doc(db, "event_items", ev.id), { soldOut: next });
+      ev.soldOut = next;
+      clearPublicCache();
+      toast(next ? `"${ev.title}" marked Sold Out!` : `"${ev.title}" reopened for booking!`);
+      return renderAdmin();
+    }
+    if (d.toggleActive) {
+      const ev = events.find((x) => x.id === d.toggleActive);
+      if (!ev) return;
+      const next = ev.active === false;
+      await updateDoc(doc(db, "event_items", ev.id), { active: next });
+      ev.active = next;
+      clearPublicCache();
+      toast(next ? `"${ev.title}" is now Active` : `"${ev.title}" is now Hidden`);
+      return renderAdmin();
+    }
+    if (d.dupEv) {
+      const ev = events.find((x) => x.id === d.dupEv);
+      if (!ev) return;
+      const copy = {
+        ...ev,
+        title: `${ev.title} (Copy)`,
+        featured: false,
+        soldOut: false,
+        slots: (ev.slots || []).map((s) => ({ ...s, sold: 0, soldOut: false })),
+        tiers: (ev.tiers || []).map((t) => ({ ...t, sold: 0, soldOut: false }))
+      };
+      delete copy.id;
+      const newId = `ev-${Date.now()}`;
+      await setDoc(doc(db, "event_items", newId), copy);
+      clearPublicCache();
+      await loadAll();
+      toast(`Duplicated "${ev.title}"!`);
+      return renderAdmin();
     }
     if (d.editEv) {
       eventFormErr = "";
@@ -923,6 +1018,15 @@ document.addEventListener("click", async (e) => {
       clearPublicCache();
       events = events.filter((x) => x.id !== d.delEv);
       toast("Event deleted");
+      return renderAdmin();
+    }
+    if (d.toggleCp) {
+      const cp = coupons.find((x) => x.id === d.toggleCp);
+      if (!cp) return;
+      const next = cp.active === false;
+      await updateDoc(doc(db, "event_coupons", cp.id), { active: next });
+      cp.active = next;
+      toast(next ? `Coupon ${cp.id} activated` : `Coupon ${cp.id} paused`);
       return renderAdmin();
     }
     if (d.editCp) {
@@ -969,18 +1073,32 @@ document.addEventListener("click", async (e) => {
       toast(next ? "Marked Checked-In" : "Check-In undone");
       return renderAdmin();
     }
+    if (d.delBk) {
+      if (!confirm("Delete this booking record permanently? (Does NOT refund Razorpay)")) return;
+      await deleteDoc(doc(db, "event_bookings", d.delBk));
+      bookings = bookings.filter((x) => x.id !== d.delBk);
+      toast("Booking deleted");
+      return renderAdmin();
+    }
     if (d.act === "export-csv") {
       const rows = [
-        ["PassCode", "Name", "Phone", "Email", "Event", "Tickets", "Coupon", "Total", "CheckedIn"],
+        ["PassCode", "Name", "Phone", "Email", "Event", "Slot", "Tickets", "Coupon", "Subtotal", "Discount", "PlatformFee", "GST", "Total", "PaymentId", "Status", "CheckedIn"],
         ...bookings.map((b) => [
           b.passCode,
           b.customer?.name,
           b.customer?.phone,
           b.customer?.email,
           b.eventTitle,
+          b.slotLabel || "",
           b.totalTickets,
-          b.couponCode,
-          b.breakdown?.total,
+          b.couponCode || "",
+          b.breakdown?.subtotal ?? "",
+          b.breakdown?.discount ?? "",
+          b.breakdown?.platformFee ?? "",
+          b.breakdown?.gst ?? "",
+          b.breakdown?.total ?? "",
+          b.razorpayPaymentId || "",
+          b.status || "",
           b.checkedIn ? "Yes" : "No"
         ])
       ];
@@ -1039,14 +1157,20 @@ document.addEventListener("submit", async (e) => {
     if (f.id === "coupon-form") {
       const code = fd.get("code").toString().trim().toUpperCase();
       if (!code) return toast("Coupon code is required");
+      const discountType = fd.get("discountType").toString();
+      const discountValue = Math.max(0, Number(fd.get("discountValue") || 0));
+      const commissionPct = Math.max(0, Math.min(100, Number(fd.get("commissionPct") || 0)));
+      if (discountType === "percent" && discountValue > 100) {
+        return toast("Percentage discount cannot exceed 100%");
+      }
       const payload = {
         influencerName: fd.get("influencerName").toString().trim(),
         influencerPhone: fd.get("influencerPhone").toString().trim(),
         eventId: fd.get("eventId").toString(),
-        discountType: fd.get("discountType").toString(),
-        discountValue: Number(fd.get("discountValue") || 0),
-        commissionPct: Number(fd.get("commissionPct") || 0),
-        maxUses: Number(fd.get("maxUses") || 0),
+        discountType,
+        discountValue,
+        commissionPct,
+        maxUses: Math.max(0, Number(fd.get("maxUses") || 0)),
         expiryDate: fd.get("expiryDate").toString(),
         active: f.querySelector('[name="active"]').checked
       };
@@ -1149,6 +1273,11 @@ document.addEventListener("change", async (e) => {
   const t = e.target;
   if (t.id === "bk-event-filter") {
     filterEventId = t.value;
+    return renderAdmin();
+  }
+  if (t.id === "scanner-event-filter") {
+    scannerEventId = t.value;
+    scanResult = null;
     return renderAdmin();
   }
   if (t.dataset.uploadFor) {
