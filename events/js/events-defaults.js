@@ -6,6 +6,7 @@ export const DEFAULT_EVENT_SETTINGS = {
   heroBadge: "🎉 New Year 2027 Special",
   heroTitle: "Unforgettable Nights & Live Experiences",
   heroSubtext: "Book official passes in seconds, apply influencer promo codes, and get your instant QR entry pass.",
+  heroImage: "assets/event-default.jpg",
   platformFeePct: 2,
   gstPct: 18,
   gstMode: "fee", // "fee" = GST on Razorpay/platform fee only | "total" = GST on ticket + fee

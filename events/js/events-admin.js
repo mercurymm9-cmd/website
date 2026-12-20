@@ -15,8 +15,8 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=6";
-import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=6";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=7";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=7";
 
 const $ = (s) => document.querySelector(s);
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -36,6 +36,7 @@ let searchBooking = "";
 let filterEventId = "ALL";
 let scanResult = null;
 let eventFormErr = "";
+let eventFormOk = "";
 let qrScanner = null;
 let loginErr = "";
 let busy = false;
@@ -247,15 +248,16 @@ function renderEventsTab() {
   };
 
   return `
-    <form id="event-form" class="card" novalidate>
+    <form id="event-form" class="card" novalidate style="${ev.id ? "border:2px solid var(--p)" : ""}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-        <h2>${ev.id ? "Edit Event" : "Create New Event"}</h2>
+        <h2>${ev.id ? `Edit Event: ${esc(ev.title)}` : "Create New Event"}</h2>
         ${
           !events.length
             ? `<button type="button" class="btn alt sm" data-act="seed-event">Load Sample New Year Event</button>`
             : ""
         }
       </div>
+      ${eventFormOk ? `<div class="msg-ok" style="padding:10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;margin-bottom:12px">${esc(eventFormOk)}</div>` : ""}
       <input type="hidden" name="id" value="${esc(ev.id)}" />
       <div class="form-grid">
         <label>Event Title<input name="title" required value="${esc(ev.title)}" placeholder="New Year Eve Bash 2027" /></label>
@@ -595,6 +597,7 @@ function renderSettingsTab() {
         <label>Hero Badge<input name="heroBadge" value="${esc(S.heroBadge)}" /></label>
         <label>Hero Title<input name="heroTitle" value="${esc(S.heroTitle)}" /></label>
         <label class="full">Hero Subtext<textarea name="heroSubtext" rows="2">${esc(S.heroSubtext)}</textarea></label>
+        ${imgField("heroImage", S.heroImage, "Home Page Hero Banner Image (URL or Upload)")}
         <label>Razorpay / Platform Fee (%)<input type="number" step="0.1" name="platformFeePct" value="${esc(
           S.platformFeePct
         )}" /></label>
@@ -803,6 +806,8 @@ document.addEventListener("click", async (e) => {
       return;
     }
     if (d.editEv) {
+      eventFormErr = "";
+      eventFormOk = "";
       editEvent = events.find((x) => x.id === d.editEv) || null;
       window.scrollTo({ top: 0, behavior: "smooth" });
       return renderAdmin();
@@ -927,6 +932,7 @@ document.addEventListener("submit", async (e) => {
 
     if (f.id === "event-form") {
       eventFormErr = "";
+      eventFormOk = "";
 
       const title = fd.get("title").toString().trim();
       const date = fd.get("date").toString().trim();
@@ -1003,6 +1009,7 @@ document.addEventListener("submit", async (e) => {
       editEvent = null;
       clearPublicCache();
       await loadAll();
+      eventFormOk = `Saved "${payload.title}" successfully!`;
       toast("Event saved!");
       return renderAdmin();
     }
@@ -1052,6 +1059,7 @@ document.addEventListener("submit", async (e) => {
         heroBadge: fd.get("heroBadge").toString().trim(),
         heroTitle: fd.get("heroTitle").toString().trim(),
         heroSubtext: fd.get("heroSubtext").toString().trim(),
+        heroImage: fd.get("heroImage").toString().trim(),
         platformFeePct: Number(fd.get("platformFeePct") || 0),
         gstPct: Number(fd.get("gstPct") || 0),
         gstMode: fd.get("gstMode").toString(),

@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=6";
+import { db } from "./events-config.js?v=7";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js?v=6";
+} from "./events-defaults.js?v=7";
 
 const $ = (s) => document.querySelector(s);
 
@@ -170,9 +170,9 @@ function renderSite() {
         </div>
         <div>
           ${
-            featured?.image
-              ? `<img class="hero-poster" src="${esc(resolveImg(featured.image))}" alt="${esc(
-                  featured.title
+            S.heroImage || featured?.image
+              ? `<img class="hero-poster" src="${esc(resolveImg(S.heroImage || featured.image))}" alt="${esc(
+                  featured?.title || S.brandName
                 )}" />`
               : ""
           }
