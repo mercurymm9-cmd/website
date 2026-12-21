@@ -193,6 +193,18 @@ header {
   font-size: 0.92rem;
 }
 
+#events-list {
+  scroll-margin-top: 86px;
+}
+
+.sponsors-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 28px;
+  flex: 1;
+}
+
 .marquee {
   flex: 1;
   overflow: hidden;
@@ -569,7 +581,7 @@ label textarea {
 .toast {
   position: fixed;
   right: 18px;
-  bottom: 18px;
+  bottom: 78px;
   background: var(--ink);
   color: #fff;
   padding: 12px 18px;
@@ -580,11 +592,26 @@ label textarea {
   transform: translateY(8px);
   pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
+  max-width: min(92vw, 420px);
 }
 
 .toast.show {
   opacity: 1;
   transform: translateY(0);
+}
+
+body.ev-party .toast {
+  right: auto;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%) translateY(8px);
+  background: rgba(16, 9, 63, 0.94);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  text-align: center;
+}
+
+body.ev-party .toast.show {
+  transform: translateX(-50%) translateY(0);
 }
 
 .verify-overlay {
@@ -936,7 +963,19 @@ footer {
     align-items: flex-start;
   }
 
-  .marquee {
+  #events-list {
+  scroll-margin-top: 86px;
+}
+
+.sponsors-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 28px;
+  flex: 1;
+}
+
+.marquee {
     width: 100%;
   }
 }

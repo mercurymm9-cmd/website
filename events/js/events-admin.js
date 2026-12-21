@@ -15,8 +15,8 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=13";
-import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=13";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=14";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=14";
 
 const $ = (s) => document.querySelector(s);
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -146,7 +146,9 @@ async function loadAll() {
     if (!S.vercelApiUrl) S.vercelApiUrl = DEFAULT_EVENT_SETTINGS.vercelApiUrl;
     if (!S.logo) S.logo = DEFAULT_EVENT_SETTINGS.logo;
   }
-  events = evSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  events = evSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
   coupons = cpSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
   sponsors = spSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
   bookings = bkSnap.docs.map((d) => ({ id: d.id, ...d.data() }));

@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=12";
+import { db } from "./events-config.js?v=14";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js?v=12";
+} from "./events-defaults.js?v=14";
 
 const $ = (s) => document.querySelector(s);
 
@@ -225,17 +225,21 @@ function renderSite() {
     fabItems.push(`<a class="fab-btn fab-wa" href="https://wa.me/${esc(waDigits)}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp" title="WhatsApp Enquiry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 00-7.8 13.5L3 21l4.7-1.2A9 9 0 1012 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 9.2c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.6 1.5c.1.2 0 .4-.1.6l-.5.5a6.5 6.5 0 002.6 2.6l.5-.5c.2-.2.4-.2.6-.1l1.5.6c.3.1.4.3.4.5v.5c0 .3-.2.6-.6.8-.5.3-1.4.4-2.5 0a9.5 9.5 0 01-4.8-4.8c-.4-1.1-.3-2 0-2.5z" fill="currentColor"/></svg></a>`);
   }
 
-  const spHtml = sponsors
+  const cleanSponsors = sponsors.filter((sp) => (sp.name || "").trim() || (sp.logo || "").trim());
+  const spHtml = cleanSponsors
     .map((sp) => {
       const inner = `${
-        sp.logo ? `<img src="${esc(resolveImg(sp.logo, { thumb: true }))}" alt="${esc(sp.name)}">` : ""
-      }<span>${esc(sp.name)}</span>`;
+        sp.logo
+          ? `<img src="${esc(resolveImg(sp.logo, { thumb: true }))}" alt="${esc(sp.name || "Sponsor")}" loading="lazy" onerror="this.style.display='none'">`
+          : ""
+      }${sp.name ? `<span>${esc(sp.name)}</span>` : ""}`;
       const href = safeHref(sp.link);
       return href
         ? `<a class="sponsor-pill" href="${esc(href)}" target="_blank" rel="noopener">${inner}</a>`
         : `<span class="sponsor-pill">${inner}</span>`;
     })
     .join("");
+  const useMarquee = cleanSponsors.length >= 4;
 
   $("#events-root").innerHTML = `
     <header>
@@ -300,13 +304,15 @@ function renderSite() {
     </div>
 
     ${
-      sponsors.length
+      cleanSponsors.length
         ? `<div class="sponsors-band">
             <div class="w sponsors-inner">
               <span class="sponsors-label">Official Sponsors & Partners</span>
-              <div class="marquee">
-                <div class="marquee-track">${spHtml}${spHtml}</div>
-              </div>
+              ${
+                useMarquee
+                  ? `<div class="marquee"><div class="marquee-track">${spHtml}${spHtml}</div></div>`
+                  : `<div class="sponsors-row">${spHtml}</div>`
+              }
             </div>
           </div>`
         : ""
@@ -333,7 +339,7 @@ function renderSite() {
                   const mapUrl = safeHref(ev.mapLink);
 
                   return `<article class="ev-card ${seatsLeft <= 0 ? "is-soldout" : ""}">
-                    <img class="ev-poster" src="${esc(resolveImg(ev.image))}" alt="${esc(ev.title)}" loading="lazy" />
+                    <img class="ev-poster" src="${esc(resolveImg(ev.image || "assets/event-default.jpg"))}" alt="${esc(ev.title)}" loading="lazy" onerror="this.onerror=null;this.src='assets/event-default.jpg'" />
                     <div class="ev-body">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                         <span class="badge">${esc(ev.category || ev.date || "Event")}</span>
