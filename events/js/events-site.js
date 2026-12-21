@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=11";
+import { db } from "./events-config.js?v=12";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js?v=11";
+} from "./events-defaults.js?v=12";
 
 const $ = (s) => document.querySelector(s);
 
@@ -260,13 +260,16 @@ function renderSite() {
           ${featured?.date ? renderCountdownMarkup(featured.date, featured.startTime) : ""}
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
             ${
-              featured
+              events.length > 1
+                ? `<button class="btn" type="button" data-act="scroll-events">Book Passes Now →</button>
+                   <button class="btn alt" type="button" data-act="find-pass">My Pass</button>`
+                : featured
                 ? `<button class="btn" data-book="${esc(featured.id)}" ${
                     featuredLeft <= 0 ? "disabled" : ""
-                  }>${featuredLeft > 0 ? "Book Passes Now →" : "Sold Out"}</button>`
-                : ""
+                  }>${featuredLeft > 0 ? "Book Passes Now →" : "Sold Out"}</button>
+                   <a class="btn alt" href="#events-list">Explore Events</a>`
+                : `<a class="btn" href="#events-list">Explore Events</a>`
             }
-            <a class="btn alt" href="#events-list">Explore Events</a>
           </div>
         </div>
         <div>
@@ -685,6 +688,17 @@ document.addEventListener("click", (e) => {
 
   if (d.act === "apply-coupon") {
     applyCoupon($("#coupon-input")?.value);
+    return;
+  }
+
+  if (d.act === "scroll-events") {
+    const target = $("#events-list");
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      target.classList.remove("events-highlight");
+      void target.offsetWidth;
+      target.classList.add("events-highlight");
+    }
     return;
   }
 

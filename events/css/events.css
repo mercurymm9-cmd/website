@@ -251,6 +251,19 @@ header {
   margin-bottom: 42px;
 }
 
+.events-highlight .ev-card {
+  animation: evCardPulse 1.1s ease 1;
+}
+
+@keyframes evCardPulse {
+  0% { box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42); }
+  50% {
+    box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.72), 0 0 34px rgba(236, 72, 153, 0.38);
+    transform: translateY(-4px);
+  }
+  100% { box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42); }
+}
+
 .ev-card {
   background: #fff;
   border: 1px solid var(--line);
