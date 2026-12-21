@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=14";
+import { db } from "./events-config.js?v=15";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js?v=14";
+} from "./events-defaults.js?v=15";
 
 const $ = (s) => document.querySelector(s);
 
@@ -308,11 +308,13 @@ function renderSite() {
         ? `<div class="sponsors-band">
             <div class="w sponsors-inner">
               <span class="sponsors-label">Official Sponsors & Partners</span>
-              ${
-                useMarquee
-                  ? `<div class="marquee"><div class="marquee-track">${spHtml}${spHtml}</div></div>`
-                  : `<div class="sponsors-row">${spHtml}</div>`
-              }
+              <div class="marquee">
+                ${
+                  useMarquee
+                    ? `<div class="marquee-track">${spHtml}${spHtml}</div>`
+                    : `<div class="marquee-track-single">${spHtml}</div>`
+                }
+              </div>
             </div>
           </div>`
         : ""

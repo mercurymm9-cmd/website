@@ -220,8 +220,23 @@ header {
   animation: spScroll 22s linear infinite;
 }
 
-.marquee:hover .marquee-track {
+.marquee-track-single {
+  display: flex;
+  align-items: center;
+  gap: 44px;
+  width: max-content;
+  padding-left: 100%;
+  animation: spScrollSingle 16s linear infinite;
+}
+
+.marquee:hover .marquee-track,
+.marquee:hover .marquee-track-single {
   animation-play-state: paused;
+}
+
+@keyframes spScrollSingle {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-100%); }
 }
 
 .sponsor-pill {
