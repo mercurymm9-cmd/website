@@ -15,8 +15,8 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=11";
-import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=11";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=13";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=13";
 
 const $ = (s) => document.querySelector(s);
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -38,6 +38,12 @@ let scannerEventId = "ALL";
 let scanResult = null;
 let eventFormErr = "";
 let eventFormOk = "";
+let couponFormErr = "";
+let couponFormOk = "";
+let sponsorFormErr = "";
+let sponsorFormOk = "";
+let settingsFormErr = "";
+let settingsFormOk = "";
 let qrScanner = null;
 let loginErr = "";
 let busy = false;
@@ -401,8 +407,10 @@ function renderCouponsTab() {
   };
 
   return `
-    <form id="coupon-form" class="card">
+    <form id="coupon-form" class="card" novalidate style="${c.id ? "border:2px solid var(--p)" : ""}">
       <h2 style="margin-bottom:12px">${c.id ? `Edit Coupon: ${esc(c.id)}` : "Create Influencer Coupon"}</h2>
+      ${couponFormOk ? `<div class="msg-ok" style="padding:10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;margin-bottom:12px">${esc(couponFormOk)}</div>` : ""}
+      ${couponFormErr ? `<div class="msg-err" style="margin-bottom:12px">${esc(couponFormErr)}</div>` : ""}
       <div class="form-grid">
         <label>Coupon Code<input name="code" required value="${esc(c.id)}" ${
     c.id ? "readonly" : ""
@@ -438,8 +446,8 @@ function renderCouponsTab() {
           c.active !== false ? "checked" : ""
         } style="width:auto" /> Active</label>
       </div>
-      <div style="display:flex;gap:10px;margin-top:10px">
-        <button class="btn" type="submit">${c.id ? "Save Coupon" : "Create Coupon"}</button>
+      <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap">
+        <button class="btn" type="button" data-act="save-coupon">${c.id ? "Save Coupon" : "Create Coupon"}</button>
         ${c.id ? `<button type="button" class="btn alt" data-act="cancel-cp">Cancel</button>` : ""}
       </div>
     </form>
@@ -486,16 +494,18 @@ function renderCouponsTab() {
 function renderSponsorsTab() {
   const sp = editSponsor || { id: "", name: "", logo: "", link: "" };
   return `
-    <form id="sponsor-form" class="card">
-      <h2 style="margin-bottom:12px">${sp.id ? "Edit Sponsor" : "Add Sponsor"}</h2>
+    <form id="sponsor-form" class="card" novalidate style="${sp.id ? "border:2px solid var(--p)" : ""}">
+      <h2 style="margin-bottom:12px">${sp.id ? `Edit Sponsor: ${esc(sp.name)}` : "Add Sponsor"}</h2>
+      ${sponsorFormOk ? `<div class="msg-ok" style="padding:10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;margin-bottom:12px">${esc(sponsorFormOk)}</div>` : ""}
+      ${sponsorFormErr ? `<div class="msg-err" style="margin-bottom:12px">${esc(sponsorFormErr)}</div>` : ""}
       <input type="hidden" name="id" value="${esc(sp.id)}" />
       <div class="form-grid">
         <label>Sponsor Name<input name="name" required value="${esc(sp.name)}" placeholder="Brand Name" /></label>
         <label>Website Link (Optional)<input name="link" value="${esc(sp.link)}" placeholder="https://..." /></label>
         ${imgField("logo", sp.logo, "Sponsor Logo (URL or Upload)")}
       </div>
-      <div style="display:flex;gap:10px;margin-top:10px">
-        <button class="btn" type="submit">${sp.id ? "Save Sponsor" : "Add Sponsor"}</button>
+      <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap">
+        <button class="btn" type="button" data-act="save-sponsor">${sp.id ? "Save Sponsor" : "Add Sponsor"}</button>
         ${sp.id ? `<button type="button" class="btn alt" data-act="cancel-sp">Cancel</button>` : ""}
       </div>
     </form>
@@ -640,8 +650,10 @@ function renderScannerTab() {
 
 function renderSettingsTab() {
   return `
-    <form id="ev-settings-form" class="card">
+    <form id="ev-settings-form" class="card" novalidate>
       <h2 style="margin-bottom:12px">Events, Razorpay, Commission & GST Settings</h2>
+      ${settingsFormOk ? `<div class="msg-ok" style="padding:10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;margin-bottom:12px">${esc(settingsFormOk)}</div>` : ""}
+      ${settingsFormErr ? `<div class="msg-err" style="margin-bottom:12px">${esc(settingsFormErr)}</div>` : ""}
       <div class="form-grid">
         <label>Brand Name<input name="brandName" value="${esc(S.brandName)}" /></label>
         <label>Brand Tagline<input name="brandTagline" value="${esc(S.brandTagline)}" /></label>
@@ -678,7 +690,7 @@ function renderSettingsTab() {
           S.cloudinaryUploadPreset
         )}" /></label>
       </div>
-      <button class="btn" type="submit" style="margin-top:12px">Save Settings</button>
+      <button class="btn" type="button" data-act="save-settings" style="margin-top:12px">Save Settings</button>
     </form>
   `;
 }
@@ -887,6 +899,154 @@ async function handleSaveEvent(f) {
   }
 }
 
+async function handleSaveCoupon(f) {
+  if (!f) return;
+  const fd = new FormData(f);
+  couponFormErr = "";
+  couponFormOk = "";
+
+  const code = (fd.get("code") || "").toString().trim().toUpperCase();
+  const influencerName = (fd.get("influencerName") || "").toString().trim();
+  const discountType = (fd.get("discountType") || "percent").toString();
+  const discountValue = Math.max(0, Number(fd.get("discountValue") || 0));
+  const commissionPct = Math.max(0, Math.min(100, Number(fd.get("commissionPct") || 0)));
+
+  if (!code || !influencerName) {
+    couponFormErr = !code ? "Please enter a Coupon Code (e.g. NEWYEAR20)." : "Please enter the Influencer Name.";
+    toast(couponFormErr);
+    renderAdmin();
+    return;
+  }
+  if (discountType === "percent" && discountValue > 100) {
+    couponFormErr = "Percentage discount cannot exceed 100%.";
+    toast(couponFormErr);
+    renderAdmin();
+    return;
+  }
+
+  const btn = f.querySelector('[data-act="save-coupon"], button[type="submit"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Saving...";
+  }
+  try {
+    const payload = {
+      influencerName,
+      influencerPhone: (fd.get("influencerPhone") || "").toString().trim(),
+      eventId: (fd.get("eventId") || "ALL").toString(),
+      discountType,
+      discountValue,
+      commissionPct,
+      maxUses: Math.max(0, Number(fd.get("maxUses") || 0)),
+      expiryDate: (fd.get("expiryDate") || "").toString(),
+      active: Boolean(f.querySelector('[name="active"]')?.checked)
+    };
+    await setDoc(doc(db, "event_coupons", code), payload, { merge: true });
+    editCoupon = null;
+    await loadAll();
+    couponFormOk = `Coupon "${code}" saved successfully!`;
+    toast("Coupon saved!");
+    renderAdmin();
+  } catch (err) {
+    couponFormErr = err.message || "Could not save coupon";
+    toast("Save error: " + couponFormErr);
+    renderAdmin();
+  }
+}
+
+async function handleSaveSponsor(f) {
+  if (!f) return;
+  const fd = new FormData(f);
+  sponsorFormErr = "";
+  sponsorFormOk = "";
+
+  const name = (fd.get("name") || "").toString().trim();
+  if (!name) {
+    sponsorFormErr = "Please enter the Sponsor Name before saving.";
+    toast(sponsorFormErr);
+    renderAdmin();
+    f.querySelector('[name="name"]')?.focus();
+    return;
+  }
+
+  const btn = f.querySelector('[data-act="save-sponsor"], button[type="submit"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Saving...";
+  }
+  toast("Saving sponsor...");
+  try {
+    const id = (fd.get("id") || "").toString().trim() || `sp-${Date.now()}`;
+    const payload = {
+      name,
+      link: (fd.get("link") || "").toString().trim(),
+      logo: (fd.get("logo") || "").toString().trim()
+    };
+    await setDoc(doc(db, "event_sponsors", id), payload);
+    editSponsor = null;
+    clearPublicCache();
+    await loadAll();
+    sponsorFormOk = `Sponsor "${name}" saved successfully!`;
+    toast("Sponsor saved!");
+    renderAdmin();
+  } catch (err) {
+    sponsorFormErr = err.message || "Could not save sponsor";
+    toast("Save error: " + sponsorFormErr);
+    renderAdmin();
+  }
+}
+
+async function handleSaveSettings(f) {
+  if (!f) return;
+  const fd = new FormData(f);
+  settingsFormErr = "";
+  settingsFormOk = "";
+
+  const btn = f.querySelector('[data-act="save-settings"], button[type="submit"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Saving...";
+  }
+  try {
+    const next = {
+      ...S,
+      brandName: (fd.get("brandName") || "").toString().trim(),
+      brandTagline: (fd.get("brandTagline") || "").toString().trim(),
+      color: (fd.get("color") || S.color || "#5b10d6").toString(),
+      logo: (fd.get("logo") || "").toString().trim(),
+      heroBadge: (fd.get("heroBadge") || "").toString().trim(),
+      heroTitle: (fd.get("heroTitle") || "").toString().trim(),
+      heroSubtext: (fd.get("heroSubtext") || "").toString().trim(),
+      heroImage: (fd.get("heroImage") || "").toString().trim(),
+      platformFeePct: Math.max(0, Number(fd.get("platformFeePct") || 0)),
+      gstPct: Math.max(0, Number(fd.get("gstPct") || 0)),
+      gstMode: (fd.get("gstMode") || "fee").toString(),
+      razorpayKeyId: (fd.get("razorpayKeyId") || "").toString().trim(),
+      vercelApiUrl: (fd.get("vercelApiUrl") || "").toString().trim(),
+      whatsapp: (fd.get("whatsapp") || "").toString().trim(),
+      supportPhone: (fd.get("supportPhone") || "").toString().trim(),
+      email: (fd.get("email") || "").toString().trim(),
+      instagram: (fd.get("instagram") || "").toString().trim(),
+      youtube: (fd.get("youtube") || "").toString().trim(),
+      facebook: (fd.get("facebook") || "").toString().trim(),
+      twitter: (fd.get("twitter") || "").toString().trim(),
+      website: (fd.get("website") || "").toString().trim(),
+      cloudinaryCloudName: (fd.get("cloudinaryCloudName") || "").toString().trim(),
+      cloudinaryUploadPreset: (fd.get("cloudinaryUploadPreset") || "").toString().trim()
+    };
+    await setDoc(doc(db, "event_settings", "config"), next);
+    S = next;
+    clearPublicCache();
+    settingsFormOk = "Settings saved successfully!";
+    toast("Settings saved!");
+    renderAdmin();
+  } catch (err) {
+    settingsFormErr = err.message || "Could not save settings";
+    toast("Save error: " + settingsFormErr);
+    renderAdmin();
+  }
+}
+
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
@@ -983,6 +1143,18 @@ document.addEventListener("click", async (e) => {
       await handleSaveEvent(b.closest("form"));
       return;
     }
+    if (d.act === "save-coupon") {
+      await handleSaveCoupon(b.closest("form"));
+      return;
+    }
+    if (d.act === "save-sponsor") {
+      await handleSaveSponsor(b.closest("form"));
+      return;
+    }
+    if (d.act === "save-settings") {
+      await handleSaveSettings(b.closest("form"));
+      return;
+    }
     if (d.toggleSoldout) {
       const ev = events.find((x) => x.id === d.toggleSoldout);
       if (!ev) return;
@@ -1053,12 +1225,18 @@ document.addEventListener("click", async (e) => {
       return renderAdmin();
     }
     if (d.editCp) {
+      couponFormErr = "";
+      couponFormOk = "";
       editCoupon = coupons.find((x) => x.id === d.editCp) || null;
+      renderAdmin();
       window.scrollTo({ top: 0, behavior: "smooth" });
-      return renderAdmin();
+      if (editCoupon) toast(`Editing coupon: ${editCoupon.id}`);
+      return;
     }
     if (d.act === "cancel-cp") {
       editCoupon = null;
+      couponFormErr = "";
+      couponFormOk = "";
       return renderAdmin();
     }
     if (d.delCp) {
@@ -1069,15 +1247,22 @@ document.addEventListener("click", async (e) => {
       return renderAdmin();
     }
     if (d.editSp) {
+      sponsorFormErr = "";
+      sponsorFormOk = "";
       editSponsor = sponsors.find((x) => x.id === d.editSp) || null;
+      renderAdmin();
       window.scrollTo({ top: 0, behavior: "smooth" });
-      return renderAdmin();
+      if (editSponsor) toast(`Editing sponsor: ${editSponsor.name}`);
+      return;
     }
     if (d.act === "cancel-sp") {
       editSponsor = null;
+      sponsorFormErr = "";
+      sponsorFormOk = "";
       return renderAdmin();
     }
     if (d.delSp) {
+      if (!confirm("Delete this sponsor?")) return;
       await deleteDoc(doc(db, "event_sponsors", d.delSp));
       clearPublicCache();
       sponsors = sponsors.filter((x) => x.id !== d.delSp);
@@ -1179,78 +1364,18 @@ document.addEventListener("submit", async (e) => {
     }
 
     if (f.id === "coupon-form") {
-      const code = fd.get("code").toString().trim().toUpperCase();
-      if (!code) return toast("Coupon code is required");
-      const discountType = fd.get("discountType").toString();
-      const discountValue = Math.max(0, Number(fd.get("discountValue") || 0));
-      const commissionPct = Math.max(0, Math.min(100, Number(fd.get("commissionPct") || 0)));
-      if (discountType === "percent" && discountValue > 100) {
-        return toast("Percentage discount cannot exceed 100%");
-      }
-      const payload = {
-        influencerName: fd.get("influencerName").toString().trim(),
-        influencerPhone: fd.get("influencerPhone").toString().trim(),
-        eventId: fd.get("eventId").toString(),
-        discountType,
-        discountValue,
-        commissionPct,
-        maxUses: Math.max(0, Number(fd.get("maxUses") || 0)),
-        expiryDate: fd.get("expiryDate").toString(),
-        active: f.querySelector('[name="active"]').checked
-      };
-      await setDoc(doc(db, "event_coupons", code), payload, { merge: true });
-      editCoupon = null;
-      await loadAll();
-      toast("Coupon saved!");
-      return renderAdmin();
+      await handleSaveCoupon(f);
+      return;
     }
 
     if (f.id === "sponsor-form") {
-      const id = fd.get("id").toString().trim() || `sp-${Date.now()}`;
-      await setDoc(doc(db, "event_sponsors", id), {
-        name: fd.get("name").toString().trim(),
-        link: fd.get("link").toString().trim(),
-        logo: fd.get("logo").toString().trim()
-      });
-      editSponsor = null;
-      clearPublicCache();
-      await loadAll();
-      toast("Sponsor saved!");
-      return renderAdmin();
+      await handleSaveSponsor(f);
+      return;
     }
 
     if (f.id === "ev-settings-form") {
-      const next = {
-        ...S,
-        brandName: fd.get("brandName").toString().trim(),
-        brandTagline: fd.get("brandTagline").toString().trim(),
-        color: fd.get("color").toString(),
-        logo: fd.get("logo").toString().trim(),
-        heroBadge: fd.get("heroBadge").toString().trim(),
-        heroTitle: fd.get("heroTitle").toString().trim(),
-        heroSubtext: fd.get("heroSubtext").toString().trim(),
-        heroImage: fd.get("heroImage").toString().trim(),
-        platformFeePct: Number(fd.get("platformFeePct") || 0),
-        gstPct: Number(fd.get("gstPct") || 0),
-        gstMode: fd.get("gstMode").toString(),
-        razorpayKeyId: fd.get("razorpayKeyId").toString().trim(),
-        vercelApiUrl: fd.get("vercelApiUrl").toString().trim(),
-        whatsapp: fd.get("whatsapp").toString().trim(),
-        supportPhone: fd.get("supportPhone").toString().trim(),
-        email: fd.get("email").toString().trim(),
-        instagram: fd.get("instagram").toString().trim(),
-        youtube: fd.get("youtube").toString().trim(),
-        facebook: fd.get("facebook").toString().trim(),
-        twitter: fd.get("twitter").toString().trim(),
-        website: fd.get("website").toString().trim(),
-        cloudinaryCloudName: fd.get("cloudinaryCloudName").toString().trim(),
-        cloudinaryUploadPreset: fd.get("cloudinaryUploadPreset").toString().trim()
-      };
-      await setDoc(doc(db, "event_settings", "config"), next);
-      S = next;
-      clearPublicCache();
-      toast("Settings saved!");
-      return renderAdmin();
+      await handleSaveSettings(f);
+      return;
     }
 
     if (f.id === "manual-scan-form") {
