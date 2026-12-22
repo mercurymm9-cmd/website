@@ -1,6 +1,6 @@
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=14";
-import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js?v=14";
+import { db } from "./events-config.js?v=16";
+import { DEFAULT_EVENT_SETTINGS, esc, resolveImg } from "./events-defaults.js?v=16";
 
 const $ = (s) => document.querySelector(s);
 

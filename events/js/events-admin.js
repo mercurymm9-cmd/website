@@ -15,8 +15,8 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=14";
-import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=14";
+import { auth, db, CLOUDINARY_DEFAULT } from "./events-config.js?v=16";
+import { DEFAULT_EVENT_SETTINGS, SAMPLE_EVENTS, esc, resolveImg } from "./events-defaults.js?v=16";
 
 const $ = (s) => document.querySelector(s);
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -297,6 +297,7 @@ function renderEventsTab() {
         <label>Venue<input name="venue" required value="${esc(ev.venue)}" placeholder="Grand Arena, Siddipet" /></label>
         <label class="full">Google Maps Link<input name="mapLink" value="${esc(ev.mapLink)}" placeholder="https://maps.google.com/..." /></label>
         ${imgField("image", ev.image, "Event Poster (URL or Upload)")}
+        ${imgField("menuImage", ev.menuImage || "", "Food Menu Card Image (Optional — e.g. for VIP Pass)")}
         <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="active" ${
           ev.active !== false ? "checked" : ""
         } style="width:auto" /> Event Active (Visible for booking)</label>
@@ -880,6 +881,7 @@ async function handleSaveEvent(f) {
       venue,
       mapLink: (fd.get("mapLink") || "").toString().trim(),
       image: (fd.get("image") || "").toString().trim(),
+      menuImage: (fd.get("menuImage") || "").toString().trim(),
       active: Boolean(f.querySelector('[name="active"]')?.checked),
       featured: Boolean(f.querySelector('[name="featured"]')?.checked),
       soldOut: Boolean(f.querySelector('[name="soldOut"]')?.checked),

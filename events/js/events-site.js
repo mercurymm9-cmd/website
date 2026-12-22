@@ -6,7 +6,7 @@ import {
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { db } from "./events-config.js?v=15";
+import { db } from "./events-config.js?v=16";
 import {
   DEFAULT_EVENT_SETTINGS,
   SAMPLE_EVENTS,
@@ -14,7 +14,7 @@ import {
   esc,
   resolveImg,
   computeBreakdown
-} from "./events-defaults.js?v=15";
+} from "./events-defaults.js?v=16";
 
 const $ = (s) => document.querySelector(s);
 
@@ -86,6 +86,30 @@ function getEventRemaining(ev) {
 
 function safeHref(url) {
   return /^https?:\/\//i.test(String(url || "").trim()) ? String(url).trim() : "";
+}
+
+function getEventMenuImage(ev) {
+  const custom = String(ev?.menuImage || "").trim();
+  if (custom) return custom;
+  if (/\bvip\b/i.test(String(ev?.title || ""))) return "assets/vip-food-menu.jpg";
+  return "";
+}
+
+function formatSubtitleWithMenu(ev) {
+  const sub = String(ev?.subtitle || "");
+  const menuImg = getEventMenuImage(ev);
+  if (!menuImg) {
+    return sub ? `<p style="font-size:.9rem">${esc(sub)}</p>` : "";
+  }
+  const safeSub = esc(sub);
+  if (/included?\s*food/i.test(sub)) {
+    const highlighted = safeSub.replace(
+      /(included?\s*food)/i,
+      `<button type="button" class="food-menu-chip" data-open-menu="${esc(ev.id)}" title="Click to view full Grand Buffet Menu">🍽️ $1 · View Menu</button>`
+    );
+    return `<p style="font-size:.9rem;line-height:1.7">${highlighted}</p>`;
+  }
+  return `<p style="font-size:.9rem;line-height:1.7">${safeSub}${safeSub ? " " : ""}<button type="button" class="food-menu-chip" data-open-menu="${esc(ev.id)}" title="Click to view full Grand Buffet Menu">🍽️ View Food Menu</button></p>`;
 }
 
 const EV_CACHE_KEY = "mmm_events_cache_v1";
@@ -350,7 +374,7 @@ function renderSite() {
                   }</span>
                       </div>
                       <h3 style="font-size:1.18rem">${esc(ev.title)}</h3>
-                      ${ev.subtitle ? `<p style="color:#524b78;font-size:.9rem">${esc(ev.subtitle)}</p>` : ""}
+                      ${formatSubtitleWithMenu(ev)}
                       <div class="ev-meta">
                         <span>📅 ${esc(ev.date || "TBA")} · 🕒 ${esc(ev.time || "")}</span>
                         <span>📍 ${esc(ev.venue || "")}${
@@ -413,11 +437,13 @@ function renderSite() {
 function renderBookingModal() {
   const modal = $("#book-modal");
   if (!activeEvent) return modal.close();
+  modal.classList.remove("menu-modal-wide");
 
   const tiers = activeEvent.tiers || [];
   const slots = activeEvent.slots || [];
   const eventLeft = getEventRemaining(activeEvent);
   const mapUrl = safeHref(activeEvent.mapLink);
+  const menuImg = getEventMenuImage(activeEvent);
   const calc = computeBreakdown({ tiers, cart, coupon: appliedCoupon, settings: S });
 
   modal.innerHTML = `
@@ -441,6 +467,14 @@ function renderBookingModal() {
     ${
       eventLeft <= 0
         ? `<div class="msg-err" style="margin-bottom:12px"><b>Sold Out:</b> Booking is currently closed for this event.</div>`
+        : ""
+    }
+
+    ${
+      menuImg
+        ? `<div style="margin-bottom:12px">
+            <button type="button" class="food-menu-chip" data-open-menu="${esc(activeEvent.id)}">🍽️ Included Food — View Grand Buffet Menu</button>
+          </div>`
         : ""
     }
 
@@ -563,8 +597,36 @@ function getRecentPass() {
   }
 }
 
+function openMenuModal(ev) {
+  const menuImg = getEventMenuImage(ev);
+  if (!ev || !menuImg) return;
+  const fullUrl = resolveImg(menuImg);
+  const left = getEventRemaining(ev);
+  const modal = $("#book-modal");
+  modal.classList.add("menu-modal-wide");
+  modal.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px">
+      <div>
+        <span class="tag" style="margin-bottom:4px">🍽️ Included with ${esc(ev.title)}</span>
+        <h2 style="font-size:1.22rem">Grand Buffet Food Menu</h2>
+      </div>
+      <button class="btn alt sm" type="button" data-act="close-modal">✕</button>
+    </div>
+    <div class="menu-img-wrap" id="menu-img-wrap">
+      <img src="${esc(fullUrl)}" alt="${esc(ev.title)} Food Menu Card" />
+    </div>
+    <div class="menu-modal-actions">
+      <button class="btn alt sm" type="button" data-act="toggle-menu-zoom">🔍 Zoom In</button>
+      <a class="btn alt sm" href="${esc(fullUrl)}" target="_blank" rel="noopener">Open Full Image ↗</a>
+      <button class="btn sm" type="button" data-book="${esc(ev.id)}" style="margin-left:auto" ${left <= 0 ? "disabled" : ""}>${left > 0 ? `Book ${esc(ev.title)} →` : "Sold Out"}</button>
+    </div>
+  `;
+  if (!modal.open) modal.showModal();
+}
+
 function openFindPassModal(errorText = "", matches = null) {
   const modal = $("#book-modal");
+  modal.classList.remove("menu-modal-wide");
   const recent = getRecentPass();
   modal.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
@@ -653,9 +715,24 @@ document.addEventListener("input", (e) => {
 });
 
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-book],[data-qty],[data-act],[data-pick-slot]");
+  const b = e.target.closest("[data-book],[data-qty],[data-act],[data-pick-slot],[data-open-menu]");
   if (!b) return;
   const d = b.dataset;
+
+  if (d.openMenu) {
+    const ev = events.find((item) => item.id === d.openMenu);
+    if (ev) openMenuModal(ev);
+    return;
+  }
+
+  if (d.act === "toggle-menu-zoom") {
+    const wrap = $("#menu-img-wrap");
+    if (wrap) {
+      const zoomed = wrap.classList.toggle("zoomed");
+      b.textContent = zoomed ? "🔎 Fit Screen" : "🔍 Zoom In";
+    }
+    return;
+  }
 
   if (d.book) {
     activeEvent = events.find((ev) => ev.id === d.book) || null;
