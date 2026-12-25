@@ -207,26 +207,29 @@ header {
 
 .marquee {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  container-type: inline-size;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
 }
 
 .marquee-track {
   display: flex;
   align-items: center;
-  gap: 38px;
+  gap: 44px;
   width: max-content;
-  animation: spScroll 22s linear infinite;
+  will-change: transform;
+  animation: spScroll 13s linear infinite;
 }
 
 .marquee-track-single {
   display: flex;
   align-items: center;
-  gap: 44px;
+  gap: 48px;
   width: max-content;
-  padding-left: 100%;
-  animation: spScrollSingle 16s linear infinite;
+  will-change: transform;
+  animation: spScrollSingle 9s linear infinite;
 }
 
 .marquee:hover .marquee-track,
@@ -235,26 +238,42 @@ header {
 }
 
 @keyframes spScrollSingle {
-  0% { transform: translateX(0); }
+  0% { transform: translateX(100cqw); }
   100% { transform: translateX(-100%); }
 }
 
 .sponsor-pill {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-weight: 700;
-  font-size: 0.92rem;
+  gap: 12px;
+  font-weight: 800;
+  font-size: 1rem;
   color: var(--ink);
   white-space: nowrap;
 }
 
 .sponsor-pill img {
-  height: 52px;
-  width: auto;
-  max-width: 140px;
+  height: 76px;
+  width: 148px;
+  max-width: 168px;
   object-fit: contain;
-  mix-blend-mode: multiply;
+  background: #fff;
+  padding: 6px 10px;
+  border-radius: 12px;
+  flex: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+@media (max-width: 600px) {
+  .sponsor-pill img {
+    height: 64px;
+    width: 126px;
+    max-width: 140px;
+    padding: 5px 8px;
+  }
+  .marquee-track-single {
+    animation-duration: 7s;
+  }
 }
 
 @keyframes spScroll {
@@ -1317,9 +1336,10 @@ body.ev-party .sponsor-pill {
 
 body.ev-party .sponsor-pill img {
   background: #fff;
-  padding: 5px 8px;
-  border-radius: 10px;
+  padding: 6px 10px;
+  border-radius: 12px;
   mix-blend-mode: normal;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
 }
 
 body.ev-party .sec-head h2 {
